@@ -15,8 +15,6 @@ jobs:
         run: |
           codesign --verify --strict --verbose=2 dist/Nimbo.app
           plutil -lint dist/Nimbo.app/Contents/Info.plist
-      - name: Archive app
-        run: ditto -c -k --sequesterRsrc --keepParent dist/Nimbo.app dist/Nimbo.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Nimbo-macOS

@@ -27,7 +27,9 @@ cd nimbo
 open dist/Nimbo.app
 ```
 
-O script compila para a arquitetura da máquina e gera um `.app` com assinatura local ad hoc. Para usar diariamente, copie `dist/Nimbo.app` para a pasta Aplicativos. Para iniciar com o Mac, adicione o app em Ajustes do Sistema → Geral → Itens de Início.
+O script compila para a arquitetura da máquina e gera um `.app` com assinatura local ad hoc e `dist/Nimbo.zip` para instalação. Para usar diariamente, extraia o ZIP e copie o app para a pasta Aplicativos. Para iniciar com o Mac, adicione o app em Ajustes do Sistema → Geral → Itens de Início.
+
+O bundle é assinado e empacotado em uma pasta temporária. Se o projeto estiver no iCloud, o File Provider pode adicionar metadados ao `.app` de desenvolvimento em `dist/`; use o ZIP e instale fora das pastas sincronizadas para preservar a assinatura.
 
 Desenvolvimento e testes:
 
