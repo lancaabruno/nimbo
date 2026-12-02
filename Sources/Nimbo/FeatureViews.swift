@@ -21,6 +21,7 @@ extension View {
 
 struct WeatherView: View {
     var weather: WeatherService
+    var compact = false
     private var hourFormat: Date.FormatStyle {
         var format = Date.FormatStyle().hour(.twoDigits(amPM: .omitted))
         format.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
@@ -28,7 +29,7 @@ struct WeatherView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: compact ? 8 : 10) {
             if let forecast = weather.forecast {
                 HStack(alignment: .center, spacing: 18) {
                     VStack(alignment: .leading, spacing: 7) {
@@ -36,14 +37,14 @@ struct WeatherView: View {
                             Text(WeatherService.city).font(.system(size: 14, weight: .semibold))
                             Text("· SP").font(.system(size: 11)).foregroundStyle(Palette.muted)
                         }
-                        HStack(spacing: 12) {
+                        HStack(spacing: compact ? 8 : 12) {
                             Image(systemName: forecast.condition.symbol)
-                                .symbolRenderingMode(.hierarchical).font(.system(size: 30, weight: .light))
-                                .foregroundStyle(Palette.mint).frame(width: 40)
+                                .symbolRenderingMode(.hierarchical).font(.system(size: compact ? 26 : 30, weight: .light))
+                                .foregroundStyle(Palette.mint).frame(width: compact ? 32 : 40)
                             Text("\(Int(forecast.current.temperature_2m.rounded()))°")
-                                .font(.system(size: 42, weight: .light, design: .rounded)).monospacedDigit()
+                                .font(.system(size: compact ? 36 : 42, weight: .light, design: .rounded)).monospacedDigit().fixedSize()
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(forecast.condition.label).font(.system(size: 12))
+                                Text(forecast.condition.label).font(.system(size: compact ? 11 : 12)).lineLimit(2)
                                 Text("Sensação de \(Int(forecast.current.apparent_temperature.rounded()))°")
                                     .font(.system(size: 10)).foregroundStyle(Palette.muted)
                             }
@@ -59,7 +60,7 @@ struct WeatherView: View {
                         refreshButton
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
+                .padding(.horizontal, compact ? 12 : 14).padding(.vertical, compact ? 8 : 10)
                 .frame(maxWidth: .infinity).panelCard(cornerRadius: 14)
 
                 HStack(spacing: 8) {
@@ -190,19 +191,37 @@ struct AppearanceView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Aparência").font(.system(size: 15, weight: .medium))
                 Spacer()
                 Button("Restaurar") { settings.restore() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Palette.mint)
             }
+            dimensionSlider("Largura", value: $settings.expandedWidth, range: NotchGeometry.widthRange)
+            dimensionSlider("Altura", value: $settings.expandedHeight, range: NotchGeometry.heightRange)
+            Button("Tamanho padrão") { settings.restoreDimensions() }
+                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Palette.mint)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            Divider().overlay(Palette.line)
             opacitySlider("Painel aberto", value: $settings.expandedOpacity)
             opacitySlider("Notch retraída", value: $settings.collapsedOpacity)
-            Text(reduceTransparency ? "O macOS está com Reduzir Transparência ativo. Suas preferências serão aplicadas ao desativá-lo." : "Ajuste o fundo; textos e controles continuam nítidos. Preferências salvas automaticamente.")
+            Text(reduceTransparency ? "O macOS está com Reduzir Transparência ativo. Suas preferências serão aplicadas ao desativá-lo." : "Dimensões e opacidades são salvas automaticamente. O conteúdo se adapta ao espaço disponível.")
                 .font(.system(size: 10)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(14).panelCard(cornerRadius: 14)
+    }
+
+    private func dimensionSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(spacing: 7) {
+            HStack {
+                Text(title).font(.system(size: 12))
+                Spacer()
+                Text("\(Int(value.wrappedValue.rounded())) pt")
+                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(Palette.muted)
+            }
+            Slider(value: value, in: range).tint(Palette.mint).accessibilityLabel("\(title) do painel aberto")
+        }
     }
 
     private func opacitySlider(_ title: String, value: Binding<Double>) -> some View {

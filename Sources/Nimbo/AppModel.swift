@@ -33,7 +33,7 @@ final class AppModel {
     var presentationWidth: CGFloat = 230
     var presentationHeight: CGFloat = 32
     var revealProgress: Double {
-        min(1, max(0, (presentationHeight - geometry.headerHeight) / 324))
+        min(1, max(0, (presentationHeight - geometry.headerHeight) / max(1, geometry.bodyHeight)))
     }
     var backgroundOpacity: Double {
         appearance.collapsedOpacity + (appearance.expandedOpacity - appearance.collapsedOpacity) * revealProgress

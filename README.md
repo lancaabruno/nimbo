@@ -2,7 +2,7 @@
 
 Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado na interação de painéis junto à câmera do MacBook.
 
-**Versão 0.2.0 · macOS 14 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
+**Versão 0.2.1 · macOS 14 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
 
 ## O que já funciona
 
@@ -10,6 +10,7 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 - **Clima de Campinas/SP:** temperatura, sensação térmica, máximas/mínimas, probabilidade de chuva e próximas cinco horas. Atualiza a cada 20 minutos, com cache local e indicação de falha de conexão.
 - **Música:** Apple Music e Spotify por Apple Events públicos, com faixa/artista, progresso, anterior, play/pause e próxima. Selecione Música → Conectar para autorizar o player no macOS. O app não abre players nem inicia reprodução automaticamente.
 - **Opacidade:** controles independentes para aberto e retraído em Aparência (ícone de sliders no rodapé ou menu da barra). Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
+- **Dimensões:** painel padrão menor, de 480 × 320 pt. Em Aparência, ajuste largura (400–720 pt) e altura (280–520 pt), com atualização imediata e valores salvos. “Tamanho padrão” restaura apenas as medidas, preservando as opacidades. O conteúdo se adapta e oferece rolagem quando necessário; a notch retraída mantém seu tamanho.
 - **Bateria:** carga e carregamento do sistema, atualizados por eventos do IOKit.
 - **Foco:** sessões de 15, 25 ou 50 minutos, pausa, retomada, progresso e contador diário. O prazo é salvo; continua correto após repouso ou reinício do app. Há um sinal sonoro ao concluir enquanto o app está aberto.
 - **Mac acordado:** evita repouso automático do sistema enquanto ativado. Não impede fechar a tampa nem o comando Repousar. É liberado ao desativar ou sair.
@@ -55,7 +56,7 @@ swift test
 
 `AppModel` possui os serviços e o estado do painel. `PanelController` cuida apenas da janela e das telas. As views recebem as dependências explicitamente. O timer só agenda atualizações enquanto roda; a bateria usa notificações do sistema.
 
-A animação atualiza o tamanho real da janela a 60 Hz somente durante a transição (460 ms ao abrir, 320 ms ao fechar). Preserva posição e velocidade ao inverter a direção; o conteúdo mantém sua largura e é revelado por recorte. As escolhas de interface e movimento seguem o [Impeccable](https://github.com/pbakaus/impeccable) e estão registradas em [DESIGN.md](DESIGN.md).
+A animação atualiza o tamanho real da janela a 60 Hz somente durante a transição (900 ms ao abrir, 700 ms ao fechar). A mola foi desacelerada junto com a duração para tornar o movimento mais calmo. Preserva posição e velocidade ao inverter a direção; o conteúdo mantém sua largura e é revelado por recorte. As escolhas de interface e movimento seguem o [Impeccable](https://github.com/pbakaus/impeccable) e estão registradas em [DESIGN.md](DESIGN.md).
 
 ## Dados e limites desta versão
 
@@ -78,6 +79,7 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 8. Abra Clima, atualize e teste sem rede: a última previsão deve permanecer identificada como cache. Confira o horário de Campinas.
 9. Conecte cada player instalado, teste play/pause/anterior/próxima e encerre o player. Confira também os estados sem permissão e sem faixa.
 10. Mude as opacidades, recolha/abra e reinicie. Confira que os valores permanecem independentes; Restaurar retorna ambos a 100%.
+11. Ajuste largura e altura ao mínimo/máximo e confira as abas. Reinicie para verificar persistência; Restaurar retorna as dimensões a 480 × 320 pt.
 
 ## Próximas versões
 

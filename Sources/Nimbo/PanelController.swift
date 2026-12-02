@@ -44,6 +44,7 @@ final class PanelController {
         hosting.sizingOptions = []
         panel.contentView = hosting
         model.expansionChanged = { [weak self] in self?.animateExpansion() }
+        model.appearance.dimensionsChanged = { [weak self] in self?.layout() }
         layout()
     }
 
@@ -60,7 +61,9 @@ final class PanelController {
             cameraWidth = max(0, right.minX - left.maxX)
         } else { cameraWidth = 0 }
         model.geometry = NotchGeometry(screenWidth: screen.frame.width, cameraWidth: cameraWidth,
-                                       cameraHeight: screen.safeAreaInsets.top)
+                                       cameraHeight: screen.safeAreaInsets.top, screenHeight: screen.frame.height,
+                                       expandedWidth: model.appearance.expandedWidth,
+                                       expandedHeight: model.appearance.expandedHeight)
         let width = model.isExpanded ? model.geometry.expandedWidth : model.geometry.collapsedWidth
         let height = model.isExpanded ? model.geometry.expandedHeight : model.geometry.headerHeight
         render(width: width, height: height)
@@ -90,11 +93,11 @@ final class PanelController {
         let height = model.isExpanded ? model.geometry.expandedHeight : model.geometry.headerHeight
         // Slightly different responses give the silhouette a gentle, anchored wobble.
         widthSpring = NotchSpring(from: model.presentationWidth, to: width, initialVelocity: widthVelocity,
-                                  damping: 25, frequency: 22)
+                                  damping: 12.5, frequency: 11)
         heightSpring = NotchSpring(from: model.presentationHeight, to: height, initialVelocity: heightVelocity,
-                                   damping: 24, frequency: 20)
+                                   damping: 12, frequency: 10)
         animationStart = now
-        animationDuration = model.isExpanded ? 0.46 : 0.32
+        animationDuration = model.isExpanded ? NotchSpring.expansionDuration : NotchSpring.collapseDuration
         model.isAnimating = true
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.animationTick() }

@@ -70,7 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(pinItem)
         menu.addItem(.separator())
         menu.addItem(item("Aparência…", action: #selector(appearance)))
-        let info = NSMenuItem(title: "Nimbo · 0.2.0", action: nil, keyEquivalent: "")
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let info = NSMenuItem(title: "Nimbo · \(version)", action: nil, keyEquivalent: "")
         info.isEnabled = false
         menu.addItem(info)
         menu.addItem(item("Sair do Nimbo", action: #selector(quit), key: "q"))

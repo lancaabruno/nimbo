@@ -2,6 +2,8 @@ import Foundation
 
 /// An interruptible damped spring. Callers carry its velocity into a new target.
 public struct NotchSpring: Sendable {
+    public static let expansionDuration: TimeInterval = 0.90
+    public static let collapseDuration: TimeInterval = 0.70
     public let from: Double
     public let to: Double
     public let initialVelocity: Double
@@ -9,7 +11,7 @@ public struct NotchSpring: Sendable {
     public let frequency: Double
 
     public init(from: Double, to: Double, initialVelocity: Double = 0,
-                damping: Double = 24, frequency: Double = 20) {
+                damping: Double = 12, frequency: Double = 10) {
         self.from = from
         self.to = to
         self.initialVelocity = initialVelocity

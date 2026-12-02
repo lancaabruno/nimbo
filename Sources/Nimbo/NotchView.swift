@@ -34,32 +34,50 @@ struct NotchView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var surfaceOpacity: Double { reduceTransparency ? 1 : model.backgroundOpacity }
+    private var compact: Bool { model.geometry.expandedWidth < 520 }
+    private var contentViewportHeight: CGFloat { max(1, model.geometry.bodyHeight - 100) }
+    private var contentMinimumHeight: CGFloat {
+        if model.showsAppearance { return 450 }
+        switch model.tab {
+        case .focus: return compact ? 176 : 208
+        case .weather: return compact ? 184 : 208
+        case .music: return model.music.message == nil ? 184 : 224
+        case .files: return 190
+        case .notes: return 180
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        if model.showsAppearance {
+            AppearanceView(settings: model.appearance)
+        } else {
+            switch model.tab {
+            case .focus: FocusView(timer: model.focus, power: model.power, compact: compact)
+            case .weather: WeatherView(weather: model.weather, compact: compact)
+            case .music: MusicView(music: model.music)
+            case .files: ShelfView(shelf: model.shelf)
+            case .notes: NotesView(text: $model.note)
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             if model.isExpanded || model.isAnimating {
-                VStack(spacing: 14) {
+                VStack(spacing: 10) {
                     tabs
-                    Group {
-                        if model.showsAppearance {
-                            AppearanceView(settings: model.appearance)
-                        } else {
-                            switch model.tab {
-                            case .focus: FocusView(timer: model.focus, power: model.power)
-                            case .weather: WeatherView(weather: model.weather)
-                            case .music: MusicView(music: model.music)
-                            case .files: ShelfView(shelf: model.shelf)
-                            case .notes: NotesView(text: $model.note)
-                            }
-                        }
+                    ScrollView(.vertical) {
+                        page.frame(width: model.geometry.expandedWidth - 48,
+                                   height: max(contentMinimumHeight, contentViewportHeight))
                     }
-                    .frame(height: 208)
+                    .frame(height: contentViewportHeight)
                     footer
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 14)
-                .frame(width: model.geometry.expandedWidth, height: 324, alignment: .top)
+                .padding(.top, 12)
+                .padding(.bottom, 14)
+                .frame(width: model.geometry.expandedWidth, height: model.geometry.bodyHeight, alignment: .top)
                 .opacity(min(1, max(0, (model.revealProgress - 0.12) / 0.65)))
                 .allowsHitTesting(model.isExpanded && model.revealProgress > 0.75)
                 .accessibilityHidden(!model.isExpanded)
@@ -129,8 +147,11 @@ struct NotchView: View {
         HStack(spacing: 4) {
             ForEach(NotchTab.allCases, id: \.self) { tab in
                 Button { model.tab = tab; model.showsAppearance = false } label: {
-                    Label(tab.rawValue, systemImage: tab.symbol)
-                        .font(.system(size: 12, weight: .medium))
+                    Group {
+                        if compact { Text(tab.rawValue) }
+                        else { Label(tab.rawValue, systemImage: tab.symbol) }
+                    }
+                        .font(.system(size: compact ? 11 : 12, weight: .medium))
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
                         .background(model.tab == tab && !model.showsAppearance ? Color(white: 0.15).opacity(surfaceOpacity) : .clear,
@@ -183,21 +204,22 @@ struct NotchView: View {
 struct FocusView: View {
     var timer: FocusTimer
     var power: PowerMonitor
+    var compact = false
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 16) {
+                    HStack(alignment: .center, spacing: compact ? 8 : 16) {
                         Text(timer.display)
-                            .font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
-                            .tracking(-2).foregroundStyle(Palette.mint)
+                            .font(.system(size: compact ? 40 : 48, weight: .light, design: .rounded)).monospacedDigit()
+                            .tracking(-1).foregroundStyle(Palette.mint).fixedSize()
                             .accessibilityLabel("Tempo restante: \(timer.display)")
                         Spacer(minLength: 0)
                         Button { timer.toggle() } label: {
                             Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
                                 .font(.system(size: 16, weight: .semibold))
-                                .frame(width: 42, height: 42)
+                                .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
                                 .foregroundStyle(.black)
                                 .background(Palette.mint, in: Circle())
                         }
@@ -207,17 +229,17 @@ struct FocusView: View {
                     Text(timer.statusText).font(.system(size: 10)).foregroundStyle(Palette.muted)
                     ProgressView(value: timer.progress).tint(Palette.mint).scaleEffect(x: 1, y: 0.6)
                 }
-                .padding(16)
+                .padding(compact ? 12 : 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .panelCard(cornerRadius: 16)
 
-                VStack(alignment: .leading, spacing: 11) {
+                VStack(alignment: .leading, spacing: compact ? 8 : 11) {
                     Text("Duração").font(.system(size: 11)).foregroundStyle(Palette.muted)
                     HStack(spacing: 4) {
                         ForEach([15, 25, 50], id: \.self) { minutes in
                             Button { timer.reset(minutes: minutes) } label: {
                                 Text("\(minutes)").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                                    .frame(width: 32, height: 28)
+                                    .frame(width: compact ? 26 : 32, height: compact ? 24 : 28)
                                     .background(Int(timer.session.duration / 60) == minutes ? Color(white: 0.18) : .clear,
                                                 in: RoundedRectangle(cornerRadius: 7))
                             }
@@ -234,8 +256,8 @@ struct FocusView: View {
                     Button { timer.reset() } label: { Label("Reiniciar", systemImage: "arrow.counterclockwise").font(.system(size: 10)) }
                         .buttonStyle(.plain).foregroundStyle(Palette.muted)
                 }
-                .padding(14)
-                .frame(width: 142, alignment: .leading)
+                .padding(compact ? 12 : 14)
+                .frame(width: compact ? 118 : 142, alignment: .leading)
                 .frame(maxHeight: .infinity)
                 .panelCard(cornerRadius: 16)
             }

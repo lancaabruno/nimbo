@@ -64,9 +64,10 @@ struct FocusSessionTests {
         let notch = NotchGeometry(screenWidth: 1512, cameraWidth: 180, cameraHeight: 32)
         #expect(notch.collapsedWidth > notch.cameraWidth)
         #expect(notch.headerHeight >= 32)
-        #expect(notch.expandedHeight == notch.headerHeight + 324)
+        #expect(notch.expandedHeight == 320)
+        #expect(notch.bodyHeight == notch.expandedHeight - notch.headerHeight)
         let external = NotchGeometry(screenWidth: 1920, cameraWidth: 0, cameraHeight: 0)
         #expect(external.collapsedWidth == 230)
-        #expect(external.expandedWidth == 560)
+        #expect(external.expandedWidth == 480)
     }
 }
