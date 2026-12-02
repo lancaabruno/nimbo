@@ -1,0 +1,23 @@
+name: Build and test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: swift test
+      - name: Build app bundle
+        run: bash scripts/build.sh release
+      - name: Verify signature and metadata
+        run: |
+          codesign --verify --strict --verbose=2 dist/Nimbo.app
+          plutil -lint dist/Nimbo.app/Contents/Info.plist
+      - name: Archive app
+        run: ditto -c -k --sequesterRsrc --keepParent dist/Nimbo.app dist/Nimbo.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nimbo-macOS
+          path: dist/Nimbo.zip

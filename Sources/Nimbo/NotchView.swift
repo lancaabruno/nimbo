@@ -1,0 +1,325 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum Palette {
+    static let mint = Color(red: 0.65, green: 0.94, blue: 0.77)
+    static let card = Color(white: 0.065)
+    static let muted = Color(white: 0.53)
+    static let line = Color(white: 0.14)
+}
+
+struct NotchShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let shoulder: CGFloat = 10
+        let radius: CGFloat = min(25, rect.height * 0.48)
+        let w = rect.width, h = rect.height
+        var p = Path()
+        p.move(to: .zero)
+        p.addLine(to: CGPoint(x: w, y: 0))
+        p.addQuadCurve(to: CGPoint(x: w - shoulder, y: shoulder), control: CGPoint(x: w - shoulder, y: 0))
+        p.addLine(to: CGPoint(x: w - shoulder, y: h - radius))
+        p.addQuadCurve(to: CGPoint(x: w - shoulder - radius, y: h), control: CGPoint(x: w - shoulder, y: h))
+        p.addLine(to: CGPoint(x: shoulder + radius, y: h))
+        p.addQuadCurve(to: CGPoint(x: shoulder, y: h - radius), control: CGPoint(x: shoulder, y: h))
+        p.addLine(to: CGPoint(x: shoulder, y: shoulder))
+        p.addQuadCurve(to: .zero, control: CGPoint(x: shoulder, y: 0))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct NotchView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if model.isExpanded {
+                VStack(spacing: 14) {
+                    tabs
+                    Group {
+                        switch model.tab {
+                        case .focus: FocusView(timer: model.focus, power: model.power)
+                        case .files: ShelfView(shelf: model.shelf)
+                        case .notes: NotesView(text: $model.note)
+                        }
+                    }
+                    .frame(height: 208)
+                    footer
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 14)
+                .frame(height: 324, alignment: .top)
+            }
+        }
+        .frame(width: model.isExpanded ? model.geometry.expandedWidth : model.geometry.collapsedWidth)
+        .background(NotchShape().fill(.black))
+        .overlay(NotchShape().strokeBorderCompat(model.isDropTargeted ? Palette.mint : .clear))
+        .foregroundStyle(.white)
+        .font(.system(size: 12, design: .rounded))
+        .preferredColorScheme(.dark)
+        .onHover { model.hover($0) }
+        .onDrop(of: [UTType.fileURL.identifier], isTargeted: $model.isDropTargeted) { providers in
+            model.tab = .files
+            model.expand()
+            return model.shelf.receive(providers)
+        }
+        .onChange(of: model.isDropTargeted) { _, targeted in
+            if targeted { model.tab = .files; model.expand() }
+        }
+        .onExitCommand { model.collapse(force: true) }
+    }
+
+    private var header: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Image(systemName: model.focus.isRunning ? "circle.dotted.circle.fill" : "cloud.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Palette.mint)
+                if model.isExpanded {
+                    Text("nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: model.isExpanded ? .leading : .center)
+            Color.clear.frame(width: model.geometry.cameraWidth)
+            HStack(spacing: 6) {
+                if model.isExpanded { Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit() }
+                Image(systemName: model.power.symbol)
+                    .font(.system(size: 16))
+                    .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.mint)
+            }
+            .frame(maxWidth: .infinity, alignment: model.isExpanded ? .trailing : .center)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Bateria: \(model.power.label)\(model.power.isCharging ? ", carregando" : "")")
+        }
+        .padding(.horizontal, model.isExpanded ? 30 : 10)
+        .frame(height: model.geometry.headerHeight)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if model.isExpanded { model.collapse(force: true) } else { model.expand() }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Nimbo, bateria \(model.power.label)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            if model.isExpanded { model.collapse(force: true) } else { model.expand() }
+        }
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach(NotchTab.allCases, id: \.self) { tab in
+                Button { model.tab = tab } label: {
+                    Label(tab.rawValue, systemImage: tab.symbol)
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 32)
+                        .background(model.tab == tab ? Color(white: 0.15) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                        .foregroundStyle(model.tab == tab ? .white : Palette.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var footer: some View {
+        HStack {
+            Circle().fill(Palette.mint).frame(width: 4, height: 4)
+            Text("Um pouco mais de espaço mental.").font(.system(size: 10)).foregroundStyle(Palette.muted)
+            Spacer()
+            Button { model.togglePin() } label: {
+                Image(systemName: model.isPinned ? "pin.fill" : "pin")
+                    .foregroundStyle(model.isPinned ? Palette.mint : Palette.muted)
+            }
+            .buttonStyle(.plain)
+            .help(model.isPinned ? "Desafixar painel" : "Manter painel aberto")
+            .accessibilityLabel(model.isPinned ? "Desafixar painel" : "Manter painel aberto")
+            Menu {
+                Button("Fechar painel") { model.collapse(force: true) }
+                Divider()
+                Button("Sair do Nimbo") { NSApp.terminate(nil) }
+            } label: { Image(systemName: "ellipsis").foregroundStyle(Palette.muted) }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Opções do Nimbo")
+        }
+        .frame(height: 16)
+    }
+}
+
+private extension Shape {
+    func strokeBorderCompat(_ color: Color) -> some View { stroke(color, lineWidth: 1) }
+}
+
+struct FocusView: View {
+    var timer: FocusTimer
+    var power: PowerMonitor
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(timer.session.status == .completed ? "SESSÃO CONCLUÍDA" : "TEMPO PARA VOCÊ")
+                            .font(.system(size: 9, weight: .semibold)).tracking(1.4).foregroundStyle(Palette.muted)
+                        Spacer()
+                        Image(systemName: "sparkle").foregroundStyle(Palette.mint)
+                    }
+                    HStack(alignment: .center, spacing: 16) {
+                        Text(timer.display)
+                            .font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
+                            .tracking(-2).foregroundStyle(Palette.mint)
+                            .accessibilityLabel("Tempo restante: \(timer.display)")
+                        Spacer(minLength: 0)
+                        Button { timer.toggle() } label: {
+                            Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .frame(width: 42, height: 42)
+                                .foregroundStyle(.black)
+                                .background(Palette.mint, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(timer.isRunning ? "Pausar foco" : "Iniciar foco")
+                    }
+                    Text(timer.statusText).font(.system(size: 10)).foregroundStyle(Palette.muted)
+                    ProgressView(value: timer.progress).tint(Palette.mint).scaleEffect(x: 1, y: 0.6)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16))
+
+                VStack(alignment: .leading, spacing: 11) {
+                    Text("NO SEU RITMO").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(Palette.muted)
+                    HStack(spacing: 4) {
+                        ForEach([15, 25, 50], id: \.self) { minutes in
+                            Button { timer.reset(minutes: minutes) } label: {
+                                Text("\(minutes)").font(.system(size: 11, weight: .medium)).monospacedDigit()
+                                    .frame(width: 32, height: 28)
+                                    .background(Int(timer.session.duration / 60) == minutes ? Color(white: 0.18) : .clear,
+                                                in: RoundedRectangle(cornerRadius: 7))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(timer.isRunning)
+                            .help("Foco de \(minutes) minutos")
+                            .accessibilityLabel("Foco de \(minutes) minutos")
+                        }
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(timer.completedToday)").font(.system(size: 24, weight: .light)).foregroundStyle(Palette.mint)
+                        Text("hoje").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                    }
+                    Button { timer.reset() } label: { Label("Reiniciar", systemImage: "arrow.counterclockwise").font(.system(size: 10)) }
+                        .buttonStyle(.plain).foregroundStyle(Palette.muted)
+                }
+                .padding(14)
+                .frame(width: 142, alignment: .leading)
+                .frame(maxHeight: .infinity)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16))
+            }
+            HStack(spacing: 9) {
+                Image(systemName: power.keepingAwake ? "cup.and.saucer.fill" : "cup.and.saucer").foregroundStyle(Palette.mint)
+                Text(power.error ?? (power.keepingAwake ? "Mac acordado enquanto o Nimbo estiver aberto" : "Manter o Mac acordado"))
+                    .font(.system(size: 10)).foregroundStyle(Palette.muted).lineLimit(1)
+                Spacer(minLength: 0)
+                Toggle("Manter o Mac acordado", isOn: Binding(get: { power.keepingAwake }, set: { _ in power.toggleAwake() }))
+                    .labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(Palette.mint)
+            }
+            .padding(.horizontal, 12).frame(height: 38)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 11))
+            .help("Evita o repouso automático do sistema. Fechar a tampa ou escolher Repousar continua funcionando.")
+        }
+    }
+}
+
+struct ShelfView: View {
+    var shelf: FileShelf
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Button { shelf.chooseFiles() } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "tray.and.arrow.down").font(.system(size: 22, weight: .light)).foregroundStyle(Palette.mint)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Deixe aqui. Leve depois.").font(.system(size: 13, weight: .medium))
+                        Text("Arraste arquivos para a notch ou clique para adicionar.").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                    }
+                    Spacer()
+                    Image(systemName: "plus").foregroundStyle(Palette.muted)
+                }
+                .padding(14)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            if shelf.files.isEmpty {
+                VStack(spacing: 7) {
+                    Image(systemName: "square.stack.3d.up").font(.system(size: 23, weight: .ultraLight)).foregroundStyle(Palette.muted)
+                    Text("Sua bandeja está livre.").foregroundStyle(Palette.muted)
+                    Text("Os originais continuam na pasta de origem.").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 5) {
+                        ForEach(shelf.files) { file in
+                            HStack(spacing: 9) {
+                                HStack(spacing: 9) {
+                                    Image(nsImage: file.icon).resizable().frame(width: 24, height: 24)
+                                    Text(file.name).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                                .onDrag { NSItemProvider(contentsOf: file.url) ?? NSItemProvider() }
+                                .onTapGesture(count: 2) { shelf.reveal(file) }
+                                Button { shelf.reveal(file) } label: { Image(systemName: "magnifyingglass") }
+                                    .help("Mostrar no Finder").accessibilityLabel("Mostrar \(file.name) no Finder")
+                                Button { shelf.remove(file) } label: { Image(systemName: "xmark") }
+                                    .help("Remover da bandeja").accessibilityLabel("Remover \(file.name) da bandeja")
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                HStack {
+                    Text("\(shelf.files.count)/24 · Arraste para o Finder ou outro app").font(.system(size: 9)).foregroundStyle(Palette.muted)
+                    Spacer()
+                    Button("Limpar") { shelf.clear() }.buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(Palette.mint)
+                }
+            }
+            if let message = shelf.message { Text(message).font(.system(size: 10)).foregroundStyle(.orange) }
+        }
+    }
+}
+
+struct NotesView: View {
+    @Binding var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("TIRE DA CABEÇA.").font(.system(size: 9, weight: .semibold)).tracking(1.3).foregroundStyle(Palette.muted)
+                Spacer()
+                Label("Salvo neste Mac", systemImage: "checkmark.circle").font(.system(size: 9)).foregroundStyle(Palette.mint)
+            }
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text("Uma ideia, uma tarefa, algo para lembrar…")
+                        .font(.system(size: 13)).foregroundStyle(Palette.muted).padding(.horizontal, 5).padding(.top, 8)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $text)
+                    .font(.system(size: 13, design: .rounded))
+                    .scrollContentBackground(.hidden)
+                    .accessibilityLabel("Notas rápidas")
+            }
+            .padding(10)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+            Text("Só suas notas. Sem conta, sem sincronização.").font(.system(size: 9)).foregroundStyle(Palette.muted)
+        }
+    }
+}
