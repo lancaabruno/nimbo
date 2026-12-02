@@ -69,7 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pinItem = item("Manter painel aberto", action: #selector(togglePin))
         menu.addItem(pinItem)
         menu.addItem(.separator())
-        let info = NSMenuItem(title: "Nimbo · 0.1.0", action: nil, keyEquivalent: "")
+        menu.addItem(item("Aparência…", action: #selector(appearance)))
+        let info = NSMenuItem(title: "Nimbo · 0.2.0", action: nil, keyEquivalent: "")
         info.isEnabled = false
         menu.addItem(info)
         menu.addItem(item("Sair do Nimbo", action: #selector(quit), key: "q"))
@@ -85,10 +86,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) { pinItem.state = model.isPinned ? .on : .off }
     @objc private func open() { controller.open() }
     @objc private func togglePin() { model.togglePin() }
+    @objc private func appearance() { model.showsAppearance = true; controller.open() }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func screensChanged() { controller.layout() }
     @objc private func hide() { controller.hide() }
-    @objc private func didWake() { model.focus.refresh(); model.power.refresh(); controller.show() }
+    @objc private func didWake() {
+        model.focus.refresh()
+        model.power.refresh()
+        controller.show()
+        Task { await model.weather.refresh(); await model.music.refresh() }
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         controller.open()
@@ -97,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model?.stop()
+        controller?.stopAnimation()
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }

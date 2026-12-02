@@ -1,0 +1,169 @@
+import AppKit
+import Carbon
+import Observation
+
+enum MusicPlayer: String, CaseIterable, Identifiable, Sendable {
+    case appleMusic = "com.apple.Music"
+    case spotify = "com.spotify.client"
+    var id: String { rawValue }
+    var name: String { self == .appleMusic ? "Apple Music" : "Spotify" }
+}
+
+struct MusicSnapshot: Sendable {
+    let title: String
+    let artist: String
+    let isPlaying: Bool
+    let position: Double
+    let duration: Double
+    var progress: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
+    static func timestamp(_ time: Double) -> String {
+        let seconds = time.isFinite ? max(0, Int(time)) : 0
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+enum PlaybackCommand: String, Sendable { case toggle = "playpause", previous = "previous track", next = "next track" }
+
+/// Apple events stay off the UI thread and are serialized. No private MediaRemote APIs.
+private actor MusicAutomation {
+    func permission(for player: MusicPlayer, request: Bool) -> OSStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: player.rawValue)
+        return AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, request)
+    }
+
+    func snapshot(for player: MusicPlayer) throws -> MusicSnapshot {
+        let result = try execute("""
+            with timeout of 3 seconds
+                tell application id "\(player.rawValue)"
+                    set currentState to player state as text
+                    try
+                        set songTitle to name of current track as text
+                        set songArtist to artist of current track as text
+                        set songDuration to duration of current track as real
+                        set songPosition to player position as real
+                        return {currentState, songTitle, songArtist, songDuration, songPosition}
+                    on error
+                        return {currentState, "", "", 0, 0}
+                    end try
+                end tell
+            end timeout
+            """)
+        let duration = result.atIndex(4)?.doubleValue ?? 0
+        return MusicSnapshot(title: result.atIndex(2)?.stringValue ?? "",
+                             artist: result.atIndex(3)?.stringValue ?? "",
+                             isPlaying: result.atIndex(1)?.stringValue == "playing",
+                             position: result.atIndex(5)?.doubleValue ?? 0,
+                             duration: player == .spotify ? duration / 1000 : duration)
+    }
+
+    func send(_ command: PlaybackCommand, to player: MusicPlayer) throws {
+        _ = try execute("""
+            with timeout of 3 seconds
+                tell application id "\(player.rawValue)" to \(command.rawValue)
+            end timeout
+            """)
+    }
+
+    private func execute(_ source: String) throws -> NSAppleEventDescriptor {
+        guard let script = NSAppleScript(source: source) else { throw AutomationError.failed }
+        var error: NSDictionary?
+        let result = script.executeAndReturnError(&error)
+        if error != nil { throw AutomationError.failed }
+        return result
+    }
+    private enum AutomationError: Error { case failed }
+}
+
+@MainActor @Observable
+final class MusicService {
+    private(set) var player: MusicPlayer
+    private(set) var snapshot: MusicSnapshot?
+    private(set) var isRunning = false
+    private(set) var isAuthorized = false
+    private(set) var isBusy = false
+    private(set) var message: String?
+    @ObservationIgnored private let automation = MusicAutomation()
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var isRefreshing = false
+
+    init() {
+        player = MusicPlayer(rawValue: UserDefaults.standard.string(forKey: "music.player") ?? "") ?? .appleMusic
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                let interval = self?.isAuthorized == true ? 3 : 10
+                try? await Task.sleep(for: .seconds(interval))
+            }
+        }
+    }
+
+    func select(_ player: MusicPlayer) {
+        guard self.player != player else { return }
+        self.player = player
+        UserDefaults.standard.set(player.rawValue, forKey: "music.player")
+        snapshot = nil
+        isAuthorized = false
+        message = nil
+        isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: player.rawValue).isEmpty
+        Task { await refresh() }
+    }
+
+    func openPlayer() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.rawValue) else {
+            message = "\(player.name) não está instalado neste Mac."
+            return
+        }
+        NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    }
+
+    func connect() async {
+        guard !isBusy else { return }
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.rawValue).isEmpty else { openPlayer(); return }
+        let selected = player
+        isBusy = true
+        defer { isBusy = false }
+        let status = await automation.permission(for: selected, request: true)
+        guard selected == player else { return }
+        isAuthorized = status == noErr
+        message = status == noErr ? nil : "Permita o Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação."
+        await refresh()
+    }
+
+    func refresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        let selected = player
+        isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: selected.rawValue).isEmpty
+        guard isRunning else { snapshot = nil; isAuthorized = false; return }
+        let status = await automation.permission(for: selected, request: false)
+        guard selected == player, !Task.isCancelled else { return }
+        isAuthorized = status == noErr
+        guard isAuthorized else { snapshot = nil; return }
+        do {
+            let result = try await automation.snapshot(for: selected)
+            guard selected == player, !Task.isCancelled else { return }
+            snapshot = result
+            message = nil
+        } catch {
+            guard selected == player else { return }
+            message = "Não foi possível ler \(selected.name). Tente reconectar."
+        }
+    }
+
+    func send(_ command: PlaybackCommand) async {
+        guard isAuthorized, isRunning, !isBusy else { return }
+        let selected = player
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await automation.send(command, to: selected)
+            guard player == selected else { return }
+            await refresh()
+        } catch {
+            message = "O comando não chegou ao \(selected.name). Tente novamente."
+        }
+    }
+
+    func stop() { refreshTask?.cancel() }
+}

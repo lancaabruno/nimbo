@@ -3,9 +3,15 @@ import Observation
 import NimboCore
 
 enum NotchTab: String, CaseIterable {
-    case focus = "Foco", files = "Arquivos", notes = "Notas"
+    case focus = "Foco", weather = "Clima", music = "Música", files = "Arquivos", notes = "Notas"
     var symbol: String {
-        switch self { case .focus: "circle.dotted"; case .files: "tray"; case .notes: "note.text" }
+        switch self {
+        case .focus: "circle.dotted"
+        case .weather: "cloud.sun"
+        case .music: "music.note"
+        case .files: "tray"
+        case .notes: "note.text"
+        }
     }
 }
 
@@ -14,11 +20,24 @@ final class AppModel {
     let focus = FocusTimer()
     let power = PowerMonitor()
     let shelf = FileShelf()
+    let weather = WeatherService()
+    let music = MusicService()
+    let appearance = AppearanceSettings()
     var tab: NotchTab = .focus
+    var showsAppearance = false
     var isExpanded = false
+    var isAnimating = false
     var isPinned = false
     var isDropTargeted = false
     var geometry = NotchGeometry(screenWidth: 1512, cameraWidth: 180, cameraHeight: 32)
+    var presentationWidth: CGFloat = 230
+    var presentationHeight: CGFloat = 32
+    var revealProgress: Double {
+        min(1, max(0, (presentationHeight - geometry.headerHeight) / 324))
+    }
+    var backgroundOpacity: Double {
+        appearance.collapsedOpacity + (appearance.expandedOpacity - appearance.collapsedOpacity) * revealProgress
+    }
     var note: String {
         didSet { UserDefaults.standard.set(note, forKey: "notes.text") }
     }
@@ -54,5 +73,11 @@ final class AppModel {
 
     func togglePin() { isPinned.toggle(); if isPinned { expand() } }
 
-    func stop() { collapseTask?.cancel(); focus.stopTicking(); power.stop() }
+    func stop() {
+        collapseTask?.cancel()
+        focus.stopTicking()
+        power.stop()
+        weather.stop()
+        music.stop()
+    }
 }

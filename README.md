@@ -2,11 +2,14 @@
 
 Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado na interação de painéis junto à câmera do MacBook.
 
-**Versão 0.1.0 · macOS 14 ou superior · SwiftUI + AppKit · sem dependências externas**
+**Versão 0.2.0 · macOS 14 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
 
 ## O que já funciona
 
-- **Painel expansível:** passe o mouse pela notch; retire o cursor para recolher. O alfinete mantém o painel aberto. Clique no cabeçalho ou pressione Esc com o painel ativo para fechar.
+- **Painel expansível:** abertura com bounce discreto, topo preso à câmera e fechamento mais rápido. É possível inverter a animação durante o movimento. Passe o mouse pela notch; retire o cursor para recolher. O alfinete mantém o painel aberto. Clique no cabeçalho ou pressione Esc com o painel ativo para fechar. Respeita Reduzir Movimento do macOS.
+- **Clima de Campinas/SP:** temperatura, sensação térmica, máximas/mínimas, probabilidade de chuva e próximas cinco horas. Atualiza a cada 20 minutos, com cache local e indicação de falha de conexão.
+- **Música:** Apple Music e Spotify por Apple Events públicos, com faixa/artista, progresso, anterior, play/pause e próxima. Selecione Música → Conectar para autorizar o player no macOS. O app não abre players nem inicia reprodução automaticamente.
+- **Opacidade:** controles independentes para aberto e retraído em Aparência (ícone de sliders no rodapé ou menu da barra). Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
 - **Bateria:** carga e carregamento do sistema, atualizados por eventos do IOKit.
 - **Foco:** sessões de 15, 25 ou 50 minutos, pausa, retomada, progresso e contador diário. O prazo é salvo; continua correto após repouso ou reinício do app. Há um sinal sonoro ao concluir enquanto o app está aberto.
 - **Mac acordado:** evita repouso automático do sistema enquanto ativado. Não impede fechar a tampa nem o comando Repousar. É liberado ao desativar ou sair.
@@ -43,21 +46,24 @@ swift test
 
 | Pasta | Responsabilidade |
 | --- | --- |
-| `Sources/NimboCore` | Máquina de estados do timer e medidas do painel, sem UI |
+| `Sources/NimboCore` | Timer, mola de animação, geometria e modelos do Open-Meteo |
 | `Sources/Nimbo` | Painel AppKit, views SwiftUI e serviços locais |
-| `Tests/NimboCoreTests` | Pausa, retomada, repouso, restauração e geometria |
+| `Tests/NimboCoreTests` | Timer, geometria, continuidade da mola e leitura segura do clima |
 | `Resources` | Identidade e metadados do app |
 | `scripts` | Compilação do bundle e ícone desenhado em AppKit |
 | `.github/workflows` | Testes, build e artefato de instalação no GitHub Actions |
 
 `AppModel` possui os serviços e o estado do painel. `PanelController` cuida apenas da janela e das telas. As views recebem as dependências explicitamente. O timer só agenda atualizações enquanto roda; a bateria usa notificações do sistema.
 
+A animação atualiza o tamanho real da janela a 60 Hz somente durante a transição (460 ms ao abrir, 320 ms ao fechar). Preserva posição e velocidade ao inverter a direção; o conteúdo mantém sua largura e é revelado por recorte. As escolhas de interface e movimento seguem o [Impeccable](https://github.com/pbakaus/impeccable) e estão registradas em [DESIGN.md](DESIGN.md).
+
 ## Dados e limites desta versão
 
-- Não há conta, telemetria, chamadas de rede ou monitoramento da área de transferência.
+- Não há conta, telemetria nem monitoramento da área de transferência. O clima faz chamadas HTTPS ao Open-Meteo usando coordenadas fixas de Campinas, sem pedir localização do dispositivo. Dados meteorológicos: [Open-Meteo](https://open-meteo.com/), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); geocodificação baseada em [GeoNames](https://www.geonames.org/).
 - Notas, timer e contador ficam no domínio local `com.lancaabruno.nimbo` do UserDefaults. Não há criptografia adicional nem sincronização.
 - A bandeja guarda referências temporárias. Esvazia ao sair; arquivos movidos ou apagados na origem deixam de estar disponíveis.
-- Não há controles de música, áudio, brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
+- O controle de música depende da permissão de Automação para cada player. Metadados e comandos são locais; o app não lê conteúdo de outros apps. Players em navegadores não são controlados nesta versão. Se o acesso foi negado, libere Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação.
+- Não há controle de áudio por app, brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
 - O executável de desenvolvimento não é notarizado. Assinatura Developer ID e distribuição de releases são etapas futuras.
 
 ## Validação manual
@@ -68,9 +74,13 @@ swift test
 4. Adicione arquivos pelo seletor e por arraste. Remova da bandeja e confira que os originais permanecem.
 5. Ative “Manter o Mac acordado”, confira a assertion de energia com `pmset -g assertions`, desative e confira a liberação.
 6. Confira bateria/carregamento, troca de Spaces, tela cheia, repouso e monitor externo no hardware de destino.
+7. Abra/feche e reverta rapidamente a notch; confira continuidade, recorte e alinhamento superior. Repita com Reduzir Movimento.
+8. Abra Clima, atualize e teste sem rede: a última previsão deve permanecer identificada como cache. Confira o horário de Campinas.
+9. Conecte cada player instalado, teste play/pause/anterior/próxima e encerre o player. Confira também os estados sem permissão e sem faixa.
+10. Mude as opacidades, recolha/abra e reinicie. Confira que os valores permanecem independentes; Restaurar retorna ambos a 100%.
 
 ## Próximas versões
 
-Prioridade: validar estabilidade no uso diário e em diferentes MacBooks. Depois, integrar controles de música de forma isolada e opcional; adicionar preferências de tela e distribuição assinada.
+Prioridade: validar estabilidade no uso diário e em diferentes MacBooks. Depois, adicionar preferências de tela, outras cidades e distribuição assinada.
 
 Projeto independente. Não usa código, marca nem serviços do Sapphire.

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 enum Palette {
     static let mint = Color(red: 0.65, green: 0.94, blue: 0.77)
     static let card = Color(white: 0.065)
-    static let muted = Color(white: 0.53)
+    static let muted = Color(white: 0.65)
     static let line = Color(white: 0.14)
 }
 
@@ -30,18 +30,28 @@ struct NotchShape: Shape {
 
 struct NotchView: View {
     @Bindable var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var surfaceOpacity: Double { reduceTransparency ? 1 : model.backgroundOpacity }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            if model.isExpanded {
+            if model.isExpanded || model.isAnimating {
                 VStack(spacing: 14) {
                     tabs
                     Group {
-                        switch model.tab {
-                        case .focus: FocusView(timer: model.focus, power: model.power)
-                        case .files: ShelfView(shelf: model.shelf)
-                        case .notes: NotesView(text: $model.note)
+                        if model.showsAppearance {
+                            AppearanceView(settings: model.appearance)
+                        } else {
+                            switch model.tab {
+                            case .focus: FocusView(timer: model.focus, power: model.power)
+                            case .weather: WeatherView(weather: model.weather)
+                            case .music: MusicView(music: model.music)
+                            case .files: ShelfView(shelf: model.shelf)
+                            case .notes: NotesView(text: $model.note)
+                            }
                         }
                     }
                     .frame(height: 208)
@@ -49,12 +59,18 @@ struct NotchView: View {
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 14)
-                .frame(height: 324, alignment: .top)
+                .frame(width: model.geometry.expandedWidth, height: 324, alignment: .top)
+                .opacity(min(1, max(0, (model.revealProgress - 0.12) / 0.65)))
+                .allowsHitTesting(model.isExpanded && model.revealProgress > 0.75)
+                .accessibilityHidden(!model.isExpanded)
             }
         }
-        .frame(width: model.isExpanded ? model.geometry.expandedWidth : model.geometry.collapsedWidth)
-        .background(NotchShape().fill(.black))
-        .overlay(NotchShape().strokeBorderCompat(model.isDropTargeted ? Palette.mint : .clear))
+        .frame(width: model.presentationWidth, height: model.presentationHeight, alignment: .top)
+        .background(NotchShape().fill(.black.opacity(surfaceOpacity)))
+        .clipShape(NotchShape())
+        .overlay(NotchShape().stroke(model.isDropTargeted ? Palette.mint : .clear, lineWidth: 1))
+        .contentShape(NotchShape())
+        .environment(\.panelSurfaceOpacity, surfaceOpacity)
         .foregroundStyle(.white)
         .font(.system(size: 12, design: .rounded))
         .preferredColorScheme(.dark)
@@ -76,23 +92,26 @@ struct NotchView: View {
                 Image(systemName: model.focus.isRunning ? "circle.dotted.circle.fill" : "cloud.fill")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.mint)
-                if model.isExpanded {
-                    Text("nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
-                }
+                Text("nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .frame(width: 44 * model.revealProgress, alignment: .leading)
+                    .opacity(model.revealProgress).clipped()
             }
-            .frame(maxWidth: .infinity, alignment: model.isExpanded ? .leading : .center)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: model.geometry.cameraWidth)
             HStack(spacing: 6) {
-                if model.isExpanded { Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit() }
+                Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    .frame(width: 30 * model.revealProgress, alignment: .trailing)
+                    .opacity(model.revealProgress).clipped()
                 Image(systemName: model.power.symbol)
                     .font(.system(size: 16))
                     .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.mint)
             }
-            .frame(maxWidth: .infinity, alignment: model.isExpanded ? .trailing : .center)
+            .frame(maxWidth: .infinity, alignment: .trailing)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Bateria: \(model.power.label)\(model.power.isCharging ? ", carregando" : "")")
         }
-        .padding(.horizontal, model.isExpanded ? 30 : 10)
+        .padding(.horizontal, 22 + 8 * model.revealProgress)
+        .frame(width: model.presentationWidth)
         .frame(height: model.geometry.headerHeight)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -109,20 +128,22 @@ struct NotchView: View {
     private var tabs: some View {
         HStack(spacing: 4) {
             ForEach(NotchTab.allCases, id: \.self) { tab in
-                Button { model.tab = tab } label: {
+                Button { model.tab = tab; model.showsAppearance = false } label: {
                     Label(tab.rawValue, systemImage: tab.symbol)
                         .font(.system(size: 12, weight: .medium))
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
-                        .background(model.tab == tab ? Color(white: 0.15) : .clear, in: RoundedRectangle(cornerRadius: 9))
-                        .foregroundStyle(model.tab == tab ? .white : Palette.muted)
+                        .background(model.tab == tab && !model.showsAppearance ? Color(white: 0.15).opacity(surfaceOpacity) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 9))
+                        .foregroundStyle(model.tab == tab && !model.showsAppearance ? .white : Palette.muted)
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
+                .accessibilityAddTraits(model.tab == tab && !model.showsAppearance ? .isSelected : [])
             }
         }
         .padding(3)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+        .panelCard(cornerRadius: 12)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: model.tab)
     }
 
     private var footer: some View {
@@ -130,6 +151,14 @@ struct NotchView: View {
             Circle().fill(Palette.mint).frame(width: 4, height: 4)
             Text("Um pouco mais de espaço mental.").font(.system(size: 10)).foregroundStyle(Palette.muted)
             Spacer()
+            Button { model.showsAppearance.toggle() } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .foregroundStyle(model.showsAppearance ? Palette.mint : Palette.muted)
+                    .frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Aparência e opacidade")
+            .accessibilityLabel("Aparência e opacidade")
             Button { model.togglePin() } label: {
                 Image(systemName: model.isPinned ? "pin.fill" : "pin")
                     .foregroundStyle(model.isPinned ? Palette.mint : Palette.muted)
@@ -151,10 +180,6 @@ struct NotchView: View {
     }
 }
 
-private extension Shape {
-    func strokeBorderCompat(_ color: Color) -> some View { stroke(color, lineWidth: 1) }
-}
-
 struct FocusView: View {
     var timer: FocusTimer
     var power: PowerMonitor
@@ -163,12 +188,6 @@ struct FocusView: View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(timer.session.status == .completed ? "SESSÃO CONCLUÍDA" : "TEMPO PARA VOCÊ")
-                            .font(.system(size: 9, weight: .semibold)).tracking(1.4).foregroundStyle(Palette.muted)
-                        Spacer()
-                        Image(systemName: "sparkle").foregroundStyle(Palette.mint)
-                    }
                     HStack(alignment: .center, spacing: 16) {
                         Text(timer.display)
                             .font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
@@ -190,10 +209,10 @@ struct FocusView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16))
+                .panelCard(cornerRadius: 16)
 
                 VStack(alignment: .leading, spacing: 11) {
-                    Text("NO SEU RITMO").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(Palette.muted)
+                    Text("Duração").font(.system(size: 11)).foregroundStyle(Palette.muted)
                     HStack(spacing: 4) {
                         ForEach([15, 25, 50], id: \.self) { minutes in
                             Button { timer.reset(minutes: minutes) } label: {
@@ -218,7 +237,7 @@ struct FocusView: View {
                 .padding(14)
                 .frame(width: 142, alignment: .leading)
                 .frame(maxHeight: .infinity)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 16))
+                .panelCard(cornerRadius: 16)
             }
             HStack(spacing: 9) {
                 Image(systemName: power.keepingAwake ? "cup.and.saucer.fill" : "cup.and.saucer").foregroundStyle(Palette.mint)
@@ -229,7 +248,7 @@ struct FocusView: View {
                     .labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(Palette.mint)
             }
             .padding(.horizontal, 12).frame(height: 38)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 11))
+            .panelCard(cornerRadius: 11)
             .help("Evita o repouso automático do sistema. Fechar a tampa ou escolher Repousar continua funcionando.")
         }
     }
@@ -251,7 +270,7 @@ struct ShelfView: View {
                     Image(systemName: "plus").foregroundStyle(Palette.muted)
                 }
                 .padding(14)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+                .panelCard(cornerRadius: 12)
             }
             .buttonStyle(.plain)
             if shelf.files.isEmpty {
@@ -281,7 +300,7 @@ struct ShelfView: View {
                             }
                             .buttonStyle(.plain)
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 8))
+                            .panelCard(cornerRadius: 8)
                         }
                     }
                 }
@@ -302,7 +321,7 @@ struct NotesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("TIRE DA CABEÇA.").font(.system(size: 9, weight: .semibold)).tracking(1.3).foregroundStyle(Palette.muted)
+                Text("Notas rápidas").font(.system(size: 12, weight: .medium))
                 Spacer()
                 Label("Salvo neste Mac", systemImage: "checkmark.circle").font(.system(size: 9)).foregroundStyle(Palette.mint)
             }
@@ -318,7 +337,7 @@ struct NotesView: View {
                     .accessibilityLabel("Notas rápidas")
             }
             .padding(10)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+            .panelCard(cornerRadius: 12)
             Text("Só suas notas. Sem conta, sem sincronização.").font(.system(size: 9)).foregroundStyle(Palette.muted)
         }
     }

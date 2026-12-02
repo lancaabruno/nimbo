@@ -16,6 +16,11 @@ final class NotchPanel: NSPanel {
 final class PanelController {
     let model: AppModel
     private let panel: NotchPanel
+    private var animationTimer: Timer?
+    private var widthSpring: NotchSpring?
+    private var heightSpring: NotchSpring?
+    private var animationStart: TimeInterval = 0
+    private var animationDuration: TimeInterval = 0
 
     init(model: AppModel) {
         self.model = model
@@ -38,7 +43,7 @@ final class PanelController {
         let hosting = NSHostingView(rootView: NotchView(model: model))
         hosting.sizingOptions = []
         panel.contentView = hosting
-        model.expansionChanged = { [weak self] in self?.layout() }
+        model.expansionChanged = { [weak self] in self?.animateExpansion() }
         layout()
     }
 
@@ -47,6 +52,7 @@ final class PanelController {
     }
 
     func layout() {
+        stopAnimation()
         guard let screen = targetScreen else { return }
         let cameraWidth: CGFloat
         if screen.safeAreaInsets.top > 0,
@@ -57,17 +63,73 @@ final class PanelController {
                                        cameraHeight: screen.safeAreaInsets.top)
         let width = model.isExpanded ? model.geometry.expandedWidth : model.geometry.collapsedWidth
         let height = model.isExpanded ? model.geometry.expandedHeight : model.geometry.headerHeight
+        render(width: width, height: height)
+    }
+
+    private func render(width: CGFloat, height: CGFloat) {
+        guard let screen = targetScreen else { return }
+        model.presentationWidth = width
+        model.presentationHeight = height
         panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height,
-                              width: width, height: height), display: true)
+                              width: width, height: height), display: false)
+    }
+
+    private func animateExpansion() {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            layout()
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let elapsed = now - animationStart
+        // Once the closing spring hits the camera boundary the rendered velocity is zero.
+        // Do not carry an invisible undershoot into a quick reopen.
+        let widthVelocity = model.presentationWidth > model.geometry.collapsedWidth ? widthSpring?.velocity(at: elapsed) ?? 0 : 0
+        let heightVelocity = model.presentationHeight > model.geometry.headerHeight ? heightSpring?.velocity(at: elapsed) ?? 0 : 0
+        animationTimer?.invalidate()
+        let width = model.isExpanded ? model.geometry.expandedWidth : model.geometry.collapsedWidth
+        let height = model.isExpanded ? model.geometry.expandedHeight : model.geometry.headerHeight
+        // Slightly different responses give the silhouette a gentle, anchored wobble.
+        widthSpring = NotchSpring(from: model.presentationWidth, to: width, initialVelocity: widthVelocity,
+                                  damping: 25, frequency: 22)
+        heightSpring = NotchSpring(from: model.presentationHeight, to: height, initialVelocity: heightVelocity,
+                                   damping: 24, frequency: 20)
+        animationStart = now
+        animationDuration = model.isExpanded ? 0.46 : 0.32
+        model.isAnimating = true
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.animationTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        animationTimer = timer
+    }
+
+    private func animationTick() {
+        guard let widthSpring, let heightSpring else { return }
+        let elapsed = ProcessInfo.processInfo.systemUptime - animationStart
+        if elapsed >= animationDuration {
+            render(width: widthSpring.to, height: heightSpring.to)
+            stopAnimation()
+        } else {
+            render(width: max(model.geometry.collapsedWidth, widthSpring.value(at: elapsed)),
+                   height: max(model.geometry.headerHeight, heightSpring.value(at: elapsed)))
+        }
+    }
+
+    func stopAnimation() {
+        animationTimer?.invalidate()
+        animationTimer = nil
+        widthSpring = nil
+        heightSpring = nil
+        model.isAnimating = false
     }
 
     func show(activate: Bool = false) {
-        layout()
+        if !model.isAnimating { layout() }
         panel.orderFrontRegardless()
         if activate { panel.makeKeyAndOrderFront(nil) }
     }
 
-    func hide() { panel.orderOut(nil) }
+    func hide() { stopAnimation(); panel.orderOut(nil) }
 
     func open() {
         model.expand()
