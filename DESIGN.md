@@ -25,6 +25,7 @@ O app é uma ferramenta de consulta e ação rápida no topo da tela. O acabamen
 - Preferências independentes de 0 a 100% para aberto e retraído, persistidas localmente.
 - Aplicar ao fundo e às superfícies; texto e controles preservam sua opacidade.
 - Interpolar a opacidade junto com a expansão para evitar saltos.
+- Em tela cheia na tela da notch, aplicar visibilidade zero ao painel inteiro quando retraído, preservando as preferências. Revelar junto com a expansão pelo mouse; recolher ao sair da área. A área de hover continua ativa independentemente da transparência, inclusive com Reduzir Transparência ativo.
 
 ## Integrações
 

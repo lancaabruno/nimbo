@@ -89,10 +89,11 @@ struct NotchView: View {
         .overlay(NotchShape().stroke(model.isDropTargeted ? Palette.mint : .clear, lineWidth: 1))
         .contentShape(NotchShape())
         .environment(\.panelSurfaceOpacity, surfaceOpacity)
+        .opacity(model.visibility)
         .foregroundStyle(.white)
         .font(.system(size: 12, design: .rounded))
         .preferredColorScheme(.dark)
-        .onHover { model.hover($0) }
+        .onHover { if !model.isFullscreen { model.hover($0) } }
         .onDrop(of: [UTType.fileURL.identifier], isTargeted: $model.isDropTargeted) { providers in
             model.tab = .files
             model.expand()

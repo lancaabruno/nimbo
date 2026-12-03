@@ -21,6 +21,11 @@ final class PanelController {
     private var heightSpring: NotchSpring?
     private var animationStart: TimeInterval = 0
     private var animationDuration: TimeInterval = 0
+    private var fullscreenMonitor: FullscreenMonitor?
+    private var globalMouseMonitor: Any?
+    private var localMouseMonitor: Any?
+    private var pointerInside: Bool?
+    private var isPresented = false
 
     init(model: AppModel) {
         self.model = model
@@ -46,6 +51,12 @@ final class PanelController {
         model.expansionChanged = { [weak self] in self?.animateExpansion() }
         model.appearance.dimensionsChanged = { [weak self] in self?.layout() }
         layout()
+        fullscreenMonitor = FullscreenMonitor(screenProvider: { [weak self] in self?.targetScreen }) { [weak self] fullscreen in
+            guard let self else { return }
+            panel.title = fullscreen ? "Nimbo (tela cheia)" : "Nimbo"
+            model.setFullscreen(fullscreen)
+            updateMouseMonitoring()
+        }
     }
 
     private var targetScreen: NSScreen? {
@@ -75,6 +86,7 @@ final class PanelController {
         model.presentationHeight = height
         panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height,
                               width: width, height: height), display: false)
+        checkFullscreenPointer()
     }
 
     private func animateExpansion() {
@@ -127,12 +139,63 @@ final class PanelController {
     }
 
     func show(activate: Bool = false) {
+        isPresented = true
         if !model.isAnimating { layout() }
+        fullscreenMonitor?.resume()
+        updateMouseMonitoring()
         panel.orderFrontRegardless()
         if activate { panel.makeKeyAndOrderFront(nil) }
     }
 
-    func hide() { stopAnimation(); panel.orderOut(nil) }
+    func hide() {
+        isPresented = false
+        stopAnimation()
+        fullscreenMonitor?.suspend()
+        removeMouseMonitoring()
+        panel.orderOut(nil)
+    }
+
+    private func updateMouseMonitoring() {
+        guard isPresented, model.isFullscreen else { removeMouseMonitoring(); return }
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        if globalMouseMonitor == nil {
+            globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkFullscreenPointer() }
+            }
+            localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
+                MainActor.assumeIsolated { self?.checkFullscreenPointer() }
+                return event
+            }
+        }
+        checkFullscreenPointer()
+    }
+
+    private func checkFullscreenPointer() {
+        guard isPresented, model.isFullscreen, let screen = targetScreen else { return }
+        let hotspot = model.isExpanded ? panel.frame : NSRect(
+            x: screen.frame.midX - model.geometry.collapsedWidth / 2,
+            y: screen.frame.maxY - model.geometry.headerHeight,
+            width: model.geometry.collapsedWidth, height: model.geometry.headerHeight
+        )
+        let inside = hotspot.contains(NSEvent.mouseLocation)
+        guard pointerInside != inside else { return }
+        pointerInside = inside
+        model.hover(inside)
+    }
+
+    private func removeMouseMonitoring() {
+        if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
+        if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
+        globalMouseMonitor = nil
+        localMouseMonitor = nil
+        pointerInside = nil
+    }
+
+    func stop() {
+        stopAnimation()
+        fullscreenMonitor?.stop()
+        removeMouseMonitoring()
+    }
 
     func open() {
         model.expand()

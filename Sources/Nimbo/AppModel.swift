@@ -26,6 +26,7 @@ final class AppModel {
     var tab: NotchTab = .focus
     var showsAppearance = false
     var isExpanded = false
+    private(set) var isFullscreen = false
     var isAnimating = false
     var isPinned = false
     var isDropTargeted = false
@@ -38,6 +39,7 @@ final class AppModel {
     var backgroundOpacity: Double {
         appearance.collapsedOpacity + (appearance.expandedOpacity - appearance.collapsedOpacity) * revealProgress
     }
+    var visibility: Double { FullscreenPolicy.visibility(isFullscreen: isFullscreen, revealProgress: revealProgress) }
     var note: String {
         didSet { UserDefaults.standard.set(note, forKey: "notes.text") }
     }
@@ -54,11 +56,17 @@ final class AppModel {
     }
 
     func collapse(force: Bool = false) {
-        guard force || (!isPinned && !shelf.isChoosing && !isDropTargeted) else { return }
+        guard force || ((!isPinned || isFullscreen) && !shelf.isChoosing && !isDropTargeted) else { return }
         collapseTask?.cancel()
         guard isExpanded else { return }
         isExpanded = false
         expansionChanged?()
+    }
+
+    func setFullscreen(_ enabled: Bool) {
+        guard isFullscreen != enabled else { return }
+        isFullscreen = enabled
+        if enabled { collapse(force: true) }
     }
 
     func hover(_ inside: Bool) {

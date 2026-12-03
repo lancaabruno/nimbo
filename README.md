@@ -2,11 +2,12 @@
 
 Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado na interação de painéis junto à câmera do MacBook.
 
-**Versão 0.2.1 · macOS 14 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
+**Versão 0.2.2 · macOS 14 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
 
 ## O que já funciona
 
 - **Painel expansível:** abertura com bounce discreto, topo preso à câmera e fechamento mais rápido. É possível inverter a animação durante o movimento. Passe o mouse pela notch; retire o cursor para recolher. O alfinete mantém o painel aberto. Clique no cabeçalho ou pressione Esc com o painel ativo para fechar. Respeita Reduzir Movimento do macOS.
+- **Ocultação em tela cheia:** ao entrar em tela cheia na tela da notch, o painel recolhe e fica totalmente invisível, incluindo ícones. A área do topo continua detectando o mouse: passe por ela para expandir e usar o Nimbo. Ao retirar o mouse, recolhe e some novamente, mesmo se estava fixado. Sair de tela cheia restaura a aparência configurada; suas opacidades permanecem salvas.
 - **Clima de Campinas/SP:** temperatura, sensação térmica, máximas/mínimas, probabilidade de chuva e próximas cinco horas. Atualiza a cada 20 minutos, com cache local e indicação de falha de conexão.
 - **Música:** Apple Music e Spotify por Apple Events públicos, com faixa/artista, progresso, anterior, play/pause e próxima. Selecione Música → Conectar para autorizar o player no macOS. O app não abre players nem inicia reprodução automaticamente.
 - **Opacidade:** controles independentes para aberto e retraído em Aparência (ícone de sliders no rodapé ou menu da barra). Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
@@ -61,6 +62,7 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 ## Dados e limites desta versão
 
 - Não há conta, telemetria nem monitoramento da área de transferência. O clima faz chamadas HTTPS ao Open-Meteo usando coordenadas fixas de Campinas, sem pedir localização do dispositivo. Dados meteorológicos: [Open-Meteo](https://open-meteo.com/), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); geocodificação baseada em [GeoNames](https://www.geonames.org/).
+- A detecção de tela cheia usa sinais de apresentação do AppKit e metadados de posição das janelas do Window Server. Não lê títulos nem imagens de outras janelas e não requer acesso à gravação da tela ou Acessibilidade. Em tela cheia, observa apenas movimentos/arrastes do mouse para reativar a notch invisível; não registra teclas nem armazena posições.
 - Notas, timer e contador ficam no domínio local `com.lancaabruno.nimbo` do UserDefaults. Não há criptografia adicional nem sincronização.
 - A bandeja guarda referências temporárias. Esvazia ao sair; arquivos movidos ou apagados na origem deixam de estar disponíveis.
 - O controle de música depende da permissão de Automação para cada player. Metadados e comandos são locais; o app não lê conteúdo de outros apps. Players em navegadores não são controlados nesta versão. Se o acesso foi negado, libere Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação.
@@ -80,6 +82,7 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 9. Conecte cada player instalado, teste play/pause/anterior/próxima e encerre o player. Confira também os estados sem permissão e sem faixa.
 10. Mude as opacidades, recolha/abra e reinicie. Confira que os valores permanecem independentes; Restaurar retorna ambos a 100%.
 11. Ajuste largura e altura ao mínimo/máximo e confira as abas. Reinicie para verificar persistência; Restaurar retorna as dimensões a 480 × 320 pt.
+12. Entre em tela cheia nativa e fullscreen sem bordas na tela da notch: ela deve desaparecer recolhida, expandir pelo mouse e sumir ao sair da área. Saia da tela cheia e confira a opacidade original. Repita com o painel fixado e com outro monitor.
 
 ## Próximas versões
 
