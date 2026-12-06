@@ -128,3 +128,63 @@ struct AgentPromptTests {
         #expect(AgentQuestion.parse(toolInput: ["questions": [["header": "x"]]]) == nil)
     }
 }
+
+@Suite("Agentes: eventos fora de ordem")
+struct AgentOrderingTests {
+    let t0 = Date(timeIntervalSince1970: 3_000_000)
+
+    func parsed(_ json: [String: Any]) -> AgentEvent {
+        var body = json
+        body["session_id"] = body["session_id"] ?? "s1"
+        let data = try! JSONSerialization.data(withJSONObject: body)
+        return AgentEvent.parse(body: data, agent: .claude, event: nil)!
+    }
+
+    @Test("Fim do wrap_up depois da pergunta não volta a pensar")
+    func postToolUseAfterAsk() {
+        var tracker = AgentTracker()
+        tracker.apply(parsed(["hook_event_name": "UserPromptSubmit"]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "PreToolUse", "tool_name": AgentPromptInfo.wrapUpTool,
+                              "tool_input": ["recap": "ok", "ask": "Abrir o PR?"]]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "PostToolUse", "tool_name": AgentPromptInfo.wrapUpTool]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "Stop"]), at: t0)
+        #expect(tracker.mood(at: t0) == .attention)
+        #expect(tracker.dominantActivity?.isBusy == false)
+    }
+
+    @Test("Fim do wrap_up só com resumo termina em concluído")
+    func recapOnly() {
+        var tracker = AgentTracker()
+        tracker.apply(parsed(["hook_event_name": "UserPromptSubmit"]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "PreToolUse", "tool_name": AgentPromptInfo.wrapUpTool,
+                              "tool_input": ["recap": "ok"]]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "PostToolUse", "tool_name": AgentPromptInfo.wrapUpTool]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "Stop"]), at: t0)
+        #expect(tracker.dominantActivity == .done)
+        tracker.tick(at: t0.addingTimeInterval(AgentTracker.doneDuration))
+        #expect(tracker.dominantActivity == .idle)
+    }
+
+    @Test("Eventos atrasados depois do Stop não reacendem a sessão")
+    func lateEvents() {
+        var tracker = AgentTracker()
+        tracker.apply(parsed(["hook_event_name": "UserPromptSubmit"]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "PreToolUse", "tool_name": "Bash"]), at: t0)
+        tracker.apply(parsed(["hook_event_name": "Stop"]), at: t0)
+        for name in ["PostToolUse", "PostToolUseFailure", "SubagentStop", "PostCompact"] {
+            tracker.apply(parsed(["hook_event_name": name, "tool_name": "Bash"]), at: t0)
+        }
+        #expect(tracker.dominantActivity == .done)
+        tracker.tick(at: t0.addingTimeInterval(AgentTracker.doneDuration))
+        #expect(tracker.mood(at: t0.addingTimeInterval(AgentTracker.doneDuration)) == .idle)
+    }
+
+    @Test("idle_prompt encerra uma sessão interrompida que ficou pensando")
+    func idlePromptAfterInterrupt() {
+        var tracker = AgentTracker()
+        tracker.apply(parsed(["hook_event_name": "UserPromptSubmit"]), at: t0)
+        #expect(tracker.dominantActivity == .thinking)
+        tracker.apply(parsed(["hook_event_name": "Notification", "notification_type": "idle_prompt"]), at: t0)
+        #expect(tracker.dominantActivity == .idle)
+    }
+}

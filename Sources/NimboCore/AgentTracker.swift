@@ -84,6 +84,10 @@ public struct AgentTracker: Equatable, Sendable {
         let previous = session.activity
         var next = previous
         var transition = AgentTransition.none
+        // Os hooks do Claude rodam em paralelo e podem chegar fora de ordem. Eventos que só
+        // continuam um trabalho (fim de ferramenta, de subagente, de compactação) não podem
+        // reacender uma sessão que já terminou o turno.
+        let isTurnActive = previous.isBusy || { if case .waiting = previous { return true }; return false }()
 
         switch event.name {
         case "SessionStart":
@@ -96,17 +100,19 @@ public struct AgentTracker: Equatable, Sendable {
             next = session.subagents > 0 ? .subagents(count: session.subagents) : .working(tool: tool)
         case "PostToolUse", "PostToolUseFailure":
             if event.isInterrupt { next = .idle; session.subagents = 0 }
+            else if !isTurnActive { break }
             else { next = session.subagents > 0 ? .subagents(count: session.subagents) : .thinking }
         case "SubagentStart":
             session.subagents += 1
             next = .subagents(count: session.subagents)
         case "SubagentStop":
             session.subagents = max(0, session.subagents - 1)
+            guard isTurnActive else { break }
             next = session.subagents > 0 ? .subagents(count: session.subagents) : .thinking
         case "PreCompact":
             next = .compacting
         case "PostCompact":
-            next = .thinking
+            if isTurnActive { next = .thinking }
         case "PermissionRequest":
             next = .waiting(reason: "Pede permissão: \(event.toolName ?? "ferramenta")")
             transition = .needsAttention
@@ -122,14 +128,17 @@ public struct AgentTracker: Equatable, Sendable {
                 next = .waiting(reason: "Precisa da sua resposta")
                 transition = .needsAttention
             case "idle_prompt":
-                if !previous.isBusy, session.prompt == nil { next = .idle }
+                // O agente está parado esperando um prompt novo: nada está rodando
+                // (cobre interrupções, que não disparam Stop).
+                session.subagents = 0
+                if session.prompt == nil { next = .idle }
             default:
                 break
             }
         case "Stop":
             session.subagents = 0
-            // O turno acabou mas deixou uma pergunta: continua esperando você.
-            next = session.prompt != nil ? previous : .done
+            // Se o turno deixou uma pergunta, o aviso abaixo mantém a sessão esperando você.
+            next = .done
             transition = .finished
         case "StopFailure":
             session.subagents = 0
@@ -153,7 +162,10 @@ public struct AgentTracker: Equatable, Sendable {
         case .clear:
             session.prompt = nil
         case .keep:
-            break
+            // Uma pergunta sua continua aberta: nenhum evento atrasado tira o aviso.
+            if let prompt = session.prompt {
+                next = .waiting(reason: prompt.kind == .nextStep ? "Espera sua decisão" : "Precisa da sua resposta")
+            }
         }
 
         if next != previous { session.activitySince = now }
