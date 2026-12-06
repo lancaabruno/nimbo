@@ -1,24 +1,6 @@
 import SwiftUI
 import NimboCore
 
-private struct PanelSurfaceOpacityKey: EnvironmentKey { static let defaultValue = 1.0 }
-extension EnvironmentValues {
-    var panelSurfaceOpacity: Double {
-        get { self[PanelSurfaceOpacityKey.self] }
-        set { self[PanelSurfaceOpacityKey.self] = newValue }
-    }
-}
-private struct PanelCard: ViewModifier {
-    @Environment(\.panelSurfaceOpacity) private var opacity
-    let radius: CGFloat
-    func body(content: Content) -> some View {
-        content.background(Palette.card.opacity(opacity), in: RoundedRectangle(cornerRadius: radius))
-    }
-}
-extension View {
-    func panelCard(cornerRadius: CGFloat) -> some View { modifier(PanelCard(radius: cornerRadius)) }
-}
-
 struct WeatherView: View {
     var weather: WeatherService
     var compact = false

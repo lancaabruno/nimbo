@@ -1,5 +1,6 @@
 import AppKit
 import NimboCore
+import NimboMixer
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -110,6 +111,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 }
+
+// `--list` / `--diagnose <bundle ID>`: diagnóstico do mixer, sem abrir o painel.
+MixerCommandLine.runIfRequested()
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)

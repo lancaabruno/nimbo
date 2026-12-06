@@ -1,12 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
-
-enum Palette {
-    static let mint = Color(red: 0.65, green: 0.94, blue: 0.77)
-    static let card = Color(white: 0.065)
-    static let muted = Color(white: 0.65)
-    static let line = Color(white: 0.14)
-}
+import NimboCore
+import NimboMixer
 
 struct NotchShape: Shape {
     func path(in rect: CGRect) -> Path {
@@ -42,6 +37,7 @@ struct NotchView: View {
         case .focus: return compact ? 176 : 208
         case .weather: return compact ? 184 : 208
         case .music: return model.music.message == nil ? 184 : 224
+        case .volume: return 176
         case .files: return 190
         case .notes: return 180
         }
@@ -55,6 +51,7 @@ struct NotchView: View {
             case .focus: FocusView(timer: model.focus, power: model.power, compact: compact)
             case .weather: WeatherView(weather: model.weather, compact: compact)
             case .music: MusicView(music: model.music)
+            case .volume: MixerView(model: model.mixer)
             case .files: ShelfView(shelf: model.shelf)
             case .notes: NotesView(text: $model.note)
             }
