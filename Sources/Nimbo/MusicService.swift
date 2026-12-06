@@ -56,6 +56,35 @@ private actor MusicAutomation {
                              duration: player == .spotify ? duration / 1000 : duration)
     }
 
+    /// Capa da faixa atual. O Music entrega os bytes da imagem; o Spotify só a URL.
+    func artwork(for player: MusicPlayer) async -> Data? {
+        switch player {
+        case .appleMusic:
+            let result = try? execute("""
+                with timeout of 3 seconds
+                    tell application id "\(player.rawValue)"
+                        try
+                            return raw data of artwork 1 of current track
+                        on error
+                            return data of artwork 1 of current track
+                        end try
+                    end tell
+                end timeout
+                """)
+            guard let data = result?.data, !data.isEmpty else { return nil }
+            return data
+        case .spotify:
+            let result = try? execute("""
+                with timeout of 3 seconds
+                    tell application id "\(player.rawValue)" to return artwork url of current track
+                end timeout
+                """)
+            guard let string = result?.stringValue, let url = URL(string: string),
+                  url.scheme == "https" else { return nil }
+            return try? await URLSession.shared.data(from: url).0
+        }
+    }
+
     func send(_ command: PlaybackCommand, to player: MusicPlayer) throws {
         _ = try execute("""
             with timeout of 3 seconds
@@ -82,9 +111,13 @@ final class MusicService {
     private(set) var isAuthorized = false
     private(set) var isBusy = false
     private(set) var message: String?
+    private(set) var artwork: NSImage?
     @ObservationIgnored private let automation = MusicAutomation()
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
+    /// Faixa cuja capa já foi buscada: a capa só é pedida de novo quando a faixa muda.
+    @ObservationIgnored private var artworkKey: String?
+    @ObservationIgnored private var artworkAttempts = 0
 
     init() {
         player = MusicPlayer(rawValue: UserDefaults.standard.string(forKey: "music.player") ?? "") ?? .appleMusic
@@ -110,6 +143,7 @@ final class MusicService {
         self.player = player
         UserDefaults.standard.set(player.rawValue, forKey: "music.player")
         snapshot = nil
+        clearArtwork()
         isAuthorized = false
         message = nil
         isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: player.rawValue).isEmpty
@@ -143,20 +177,43 @@ final class MusicService {
         defer { isRefreshing = false }
         let selected = player
         isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: selected.rawValue).isEmpty
-        guard isRunning else { snapshot = nil; isAuthorized = false; return }
+        guard isRunning else { snapshot = nil; clearArtwork(); isAuthorized = false; return }
         let status = await automation.permission(for: selected, request: false)
         guard selected == player, !Task.isCancelled else { return }
         isAuthorized = status == noErr
-        guard isAuthorized else { snapshot = nil; return }
+        guard isAuthorized else { snapshot = nil; clearArtwork(); return }
         do {
             let result = try await automation.snapshot(for: selected)
             guard selected == player, !Task.isCancelled else { return }
             snapshot = result
             message = nil
+            await updateArtwork(for: result, player: selected)
         } catch {
             guard selected == player else { return }
             message = "Não foi possível ler \(selected.name). Tente reconectar."
         }
+    }
+
+    private func updateArtwork(for track: MusicSnapshot, player selected: MusicPlayer) async {
+        guard !track.title.isEmpty else { clearArtwork(); return }
+        let key = "\(selected.rawValue)|\(track.title)|\(track.artist)"
+        if key == artworkKey {
+            // Faixa sem capa (ou ainda carregando): poucas tentativas, para não gastar Apple Events.
+            guard artwork == nil, artworkAttempts < 3 else { return }
+        } else {
+            artworkKey = key
+            artworkAttempts = 0
+            artwork = nil
+        }
+        artworkAttempts += 1
+        let data = await automation.artwork(for: selected)
+        guard artworkKey == key, selected == player else { return }
+        artwork = data.flatMap(NSImage.init(data:))
+    }
+
+    private func clearArtwork() {
+        artwork = nil
+        artworkKey = nil
     }
 
     func send(_ command: PlaybackCommand) async {
