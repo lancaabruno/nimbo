@@ -341,7 +341,7 @@ private struct MusicSettingsView: View {
     var body: some View {
         Form {
             Section("Player") {
-                Picker("Controlar", selection: Binding(get: { music.player }, set: { music.select($0) })) {
+                Picker("Player principal", selection: Binding(get: { music.player }, set: { music.select($0) })) {
                     ForEach(MusicPlayer.allCases) { Text($0.name).tag($0) }
                 }
                 LabeledContent("Estado") {

@@ -100,15 +100,30 @@ struct MusicView: View {
             HStack {
                 Text("Sua trilha sonora").font(.system(size: 13, weight: .medium))
                 Spacer()
-                Picker("Player", selection: Binding(get: { music.player }, set: { music.select($0) })) {
-                    ForEach(MusicPlayer.allCases) { player in Text(player.name).tag(player) }
+                if music.isRunning {
+                    Button { music.openPlayer() } label: {
+                        HStack(spacing: 4) {
+                            Text("Abrir \(music.player.name)")
+                            Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold))
+                        }
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.mint)
+                        .padding(.horizontal, 10).frame(height: 24).panelCard(cornerRadius: 12)
+                    }
+                    .buttonStyle(.plain).help("Trazer o \(music.player.name) para a frente")
                 }
-                .labelsHidden().pickerStyle(.segmented).frame(width: 215).disabled(music.isBusy)
             }
             if music.isAuthorized && music.isRunning {
                 HStack(spacing: 14) {
-                    Image(systemName: "music.note").font(.system(size: 30, weight: .light))
-                        .foregroundStyle(Palette.mint).frame(width: 66, height: 66).panelCard(cornerRadius: 14)
+                    Group {
+                        if let artwork = music.artwork {
+                            Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+                                .frame(width: 66, height: 66).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        } else {
+                            Image(systemName: "music.note").font(.system(size: 30, weight: .light))
+                                .foregroundStyle(Palette.mint).frame(width: 66, height: 66).panelCard(cornerRadius: 14)
+                        }
+                    }
+                    .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(music.snapshot?.title.isEmpty == false ? music.snapshot!.title : "Escolha uma faixa no \(music.player.name)")
                             .font(.system(size: 16, weight: .medium)).lineLimit(1).truncationMode(.tail)
