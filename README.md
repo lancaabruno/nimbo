@@ -20,6 +20,7 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 - **Notas rápidas:** texto salvo automaticamente neste Mac.
 - **Agentes:** aba Agentes com um mascote próprio (uma nuvenzinha) que reage ao Claude Code e ao Codex em tempo real: pensando, trabalhando, malabarismo com subagentes, compactando, pedindo atenção, erro, comemorando ao concluir e cochilando sem atividade. Os olhos seguem o cursor e um clique cutuca. O mascote fica sempre visível na notch, inclusive recolhida. Lista as sessões com o estado e um botão para ir ao terminal de cada uma.
 - **Permissões na notch:** quando um agente pede para usar uma ferramenta, a notch abre com um card para Permitir, Negar ou deixar no terminal. Se você responder no terminal primeiro, o card some sozinho.
+- **Perguntas e decisões:** quando o Claude faz uma pergunta de múltipla escolha (AskUserQuestion), a notch abre sozinha com as opções e você responde nela, com uma resposta livre se quiser. Quando o turno termina com uma decisão para você no app Claude (a caixa de próximo passo), a notch abre com a pergunta, as opções e o botão Ir para o Claude. Com a notch recolhida, ela abre só o **Nimbus**: a caixa do pedido, um pouco mais estreita que o painel e com a altura do conteúdo, sem abas nem rodapé. Clique no topo para abrir o painel completo. Enquanto houver algo esperando você, a notch não recolhe ao tirar o ponteiro; respondeu, ela fecha sozinha. Abre também em tela cheia.
 - **Avisos e Não perturbe:** som ao concluir e ao pedir permissão (no máximo um a cada 10 s). Não perturbe silencia os sons, não abre a notch e deixa as permissões no terminal.
 - **Ajustes:** janela com todas as opções (engrenagem no rodapé, menu da barra ou ⌘,): abrir ao iniciar sessão, abrir ao passar o mouse, tempo para recolher, abas visíveis e aba inicial, aparência, agentes, foco, música, volume e clima.
 - **Barra de menus:** abrir, fixar, Não perturbe, Ajustes e sair, sem ícone permanente no Dock.
@@ -107,7 +108,7 @@ open -n -W --stdout /dev/stdout dist/Nimbo.app --args --diagnose com.spotify.cli
 11. Ajuste largura e altura ao mínimo/máximo e confira as abas. Reinicie para verificar persistência; Restaurar retorna as dimensões a 480 × 320 pt.
 12. Entre em tela cheia nativa e fullscreen sem bordas na tela da notch: ela deve desaparecer recolhida, expandir pelo mouse e sumir ao sair da área. Saia da tela cheia e confira a opacidade original. Repita com o painel fixado e com outro monitor.
 13. Abra Volume, permita a Gravação de Áudio do Sistema e toque algo. Mude o volume de um app, silencie, volte para 100% e troque a saída. Reinicie o app e confira que o ajuste continua valendo. Numa chamada, o app deve aparecer como “Microfone em uso”.
-14. Em Ajustes → Agentes, conecte o Claude Code. Numa sessão nova, confira os estados do mascote, um pedido de permissão (Permitir, Negar e responder no terminal) e Não perturbe. Desconecte e confira que só os hooks do Nimbo saíram.
+14. Em Ajustes → Agentes, conecte o Claude Code. Numa sessão nova, confira os estados do mascote, um pedido de permissão (Permitir, Negar e responder no terminal), uma pergunta com opções respondida na notch, a caixa de decisão do app Claude abrindo a notch sozinha e Não perturbe. Desconecte e confira que só os hooks do Nimbo saíram.
 
 ## Próximas versões
 

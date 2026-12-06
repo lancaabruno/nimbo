@@ -37,7 +37,7 @@ struct NotchView: View {
         case .weather: return compact ? 184 : 208
         case .music: return model.music.message == nil ? 184 : 224
         case .volume: return 176
-        case .agents: return model.agents.permissions.isEmpty ? 176 : 300
+        case .agents: return model.agents.preferredHeight
         case .files: return 190
         case .notes: return 180
         }
@@ -59,7 +59,9 @@ struct NotchView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if model.isExpanded || model.isAnimating {
+            if (model.isExpanded || model.isAnimating) && model.isNimbus {
+                nimbus
+            } else if model.isExpanded || model.isAnimating {
                 VStack(spacing: 10) {
                     tabs
                     ScrollView(.vertical) {
@@ -100,12 +102,35 @@ struct NotchView: View {
         .onExitCommand { model.collapse(force: true) }
     }
 
+    /// Nimbus: só a caixa da decisão do agente, medida para a notch crescer na medida certa.
+    private var nimbus: some View {
+        let padding = AppModel.nimbusPadding
+        let width = model.nimbusWidth - padding.horizontal * 2
+        return ScrollView(.vertical) {
+            DecisionCard(agents: model.agents)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.setNimbusContentHeight($0) }
+        }
+        .scrollIndicators(.automatic)
+        .frame(width: width, height: min(model.nimbusContentHeight, model.nimbusMaxContentHeight))
+        .padding(.top, padding.top)
+        .padding(.bottom, padding.bottom)
+        .frame(width: model.presentationWidth, height: max(0, model.presentationHeight - model.geometry.headerHeight),
+               alignment: .top)
+        .clipped()
+        .opacity(min(1, max(0, (model.revealProgress - 0.2) / 0.6)))
+        .allowsHitTesting(model.isExpanded && model.revealProgress > 0.75)
+        .accessibilityHidden(!model.isExpanded)
+    }
+
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 headerIcon
-                Text("nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .frame(width: 44 * model.revealProgress, alignment: .leading)
+                Text(model.isNimbus ? "nimbus" : "nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .frame(width: (model.isNimbus ? 54 : 44) * model.revealProgress, alignment: .leading)
                     .opacity(model.revealProgress).clipped()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,15 +151,19 @@ struct NotchView: View {
         .frame(width: model.presentationWidth)
         .frame(height: model.geometry.headerHeight)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if model.isExpanded { model.collapse(force: true) } else { model.expand() }
-        }
+        .onTapGesture { tapHeader() }
+        .help(model.isNimbus ? "Abrir o painel completo" : "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Nimbo, bateria \(model.power.label)")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            if model.isExpanded { model.collapse(force: true) } else { model.expand() }
-        }
+        .accessibilityAction { tapHeader() }
+    }
+
+    /// No Nimbus o topo abre o painel completo; nos outros estados, abre ou fecha.
+    private func tapHeader() {
+        if model.isNimbus && model.isExpanded { model.openFullPanel() }
+        else if model.isExpanded { model.collapse(force: true) }
+        else { model.expand() }
     }
 
     /// O mascote ocupa o lugar do ícone e fica visível mesmo com a notch recolhida.

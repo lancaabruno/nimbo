@@ -75,9 +75,7 @@ final class PanelController {
                                        cameraHeight: screen.safeAreaInsets.top, screenHeight: screen.frame.height,
                                        expandedWidth: model.appearance.expandedWidth,
                                        expandedHeight: model.appearance.expandedHeight)
-        let width = model.isExpanded ? model.geometry.expandedWidth : model.geometry.collapsedWidth
-        let height = model.isExpanded ? model.geometry.expandedHeight : model.geometry.headerHeight
-        render(width: width, height: height)
+        render(width: model.targetWidth, height: model.targetHeight)
     }
 
     private func render(width: CGFloat, height: CGFloat) {
@@ -101,8 +99,8 @@ final class PanelController {
         let widthVelocity = model.presentationWidth > model.geometry.collapsedWidth ? widthSpring?.velocity(at: elapsed) ?? 0 : 0
         let heightVelocity = model.presentationHeight > model.geometry.headerHeight ? heightSpring?.velocity(at: elapsed) ?? 0 : 0
         animationTimer?.invalidate()
-        let width = model.isExpanded ? model.geometry.expandedWidth : model.geometry.collapsedWidth
-        let height = model.isExpanded ? model.geometry.expandedHeight : model.geometry.headerHeight
+        let width = model.targetWidth
+        let height = model.targetHeight
         // Slightly different responses give the silhouette a gentle, anchored wobble.
         widthSpring = NotchSpring(from: model.presentationWidth, to: width, initialVelocity: widthVelocity,
                                   damping: 12.5, frequency: 11)

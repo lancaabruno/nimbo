@@ -71,10 +71,15 @@ public struct AgentEvent: Equatable, Sendable {
     public var message: String?
     public var isInterrupt: Bool
     public var processID: Int32?
+    /// Aviso de "precisa de você" que este evento mostra ou limpa.
+    public var prompt: AgentPromptInfo.PromptChange
+    /// Fork interno do Claude (sugestão de prompt): tem agent_id sem agent_type e não é uma sessão real.
+    public var isPhantomFork: Bool
 
     public init(agent: AgentKind, name: String, sessionID: String, cwd: String? = nil, title: String? = nil,
                 toolName: String? = nil, notificationType: String? = nil, message: String? = nil,
-                isInterrupt: Bool = false, processID: Int32? = nil) {
+                isInterrupt: Bool = false, processID: Int32? = nil,
+                prompt: AgentPromptInfo.PromptChange = .keep, isPhantomFork: Bool = false) {
         self.agent = agent
         self.name = name
         self.sessionID = sessionID
@@ -85,6 +90,8 @@ public struct AgentEvent: Equatable, Sendable {
         self.message = message
         self.isInterrupt = isInterrupt
         self.processID = processID
+        self.prompt = prompt
+        self.isPhantomFork = isPhantomFork
     }
 
     /// Lê o JSON enviado pelo hook. O nome do evento da URL vale quando o corpo não traz um.
@@ -101,7 +108,9 @@ public struct AgentEvent: Equatable, Sendable {
             notificationType: json["notification_type"] as? String,
             message: (json["message"] as? String) ?? (json["error"] as? String),
             isInterrupt: json["is_interrupt"] as? Bool ?? false,
-            processID: processID
+            processID: processID,
+            prompt: AgentPromptInfo.change(for: name, json: json),
+            isPhantomFork: json["agent_id"] is String && json["agent_type"] == nil
         )
     }
 }
@@ -116,6 +125,8 @@ public struct AgentSession: Identifiable, Equatable, Sendable {
     public var activity: AgentActivity = .idle
     public var subagents = 0
     public var processID: Int32?
+    /// Pergunta ou próximo passo que o agente espera de você (só respondível no app dele).
+    public var prompt: AgentPromptInfo?
     public var startedAt: Date
     public var activitySince: Date
     public var lastEvent: Date
@@ -153,6 +164,8 @@ public struct PermissionSummary: Equatable, Sendable {
             detail = command
         } else if let path = (input["file_path"] as? String) ?? (input["path"] as? String) ?? (input["notebook_path"] as? String) {
             detail = path
+        } else if let plan = input["plan"] as? String {
+            detail = plan
         } else if let url = input["url"] as? String {
             detail = url
         } else if let description = (json["description"] as? String) ?? (input["description"] as? String) {

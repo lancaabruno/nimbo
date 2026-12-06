@@ -9,8 +9,17 @@ struct PendingPermission: Identifiable {
     let sessionKey: String
     let project: String
     let summary: PermissionSummary
+    /// Perguntas de múltipla escolha (AskUserQuestion), respondidas direto na notch.
+    let questions: [AgentQuestion]?
+    /// Corpo original do hook, para devolver o `tool_input` com as respostas.
+    let body: Data
     let receivedAt: Date
     let connection: HookConnection
+
+    var toolInput: [String: Any] {
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        return json?["tool_input"] as? [String: Any] ?? [:]
+    }
 }
 
 /// Preferências dos agentes, salvas no UserDefaults.
@@ -64,6 +73,9 @@ final class AgentMonitor {
 
     /// Algo pede atenção: o app abre a notch na aba Agentes.
     @ObservationIgnored var onAttention: (() -> Void)?
+    /// Não há mais nada esperando decisão: a notch pode voltar a recolher.
+    @ObservationIgnored var onDecisionsCleared: (() -> Void)?
+    @ObservationIgnored private var hadDecision = false
     @ObservationIgnored private let server = AgentServer()
     @ObservationIgnored private var tickTimer: Timer?
     @ObservationIgnored private var lastSound: [String: Date] = [:]
@@ -82,6 +94,20 @@ final class AgentMonitor {
     var sessions: [AgentSession] { tracker.orderedSessions }
     var mood: MascotMood { tracker.mood(at: now) }
     var hasSessions: Bool { !tracker.sessions.isEmpty }
+    /// Sessões esperando uma decisão sua no app do agente.
+    var prompts: [AgentSession] { tracker.pendingPrompts }
+    /// Há um card esperando sua decisão (a notch não recolhe sozinha enquanto isso).
+    var needsDecision: Bool { !preferences.doNotDisturb && (!permissions.isEmpty || !prompts.isEmpty) }
+
+    /// Altura mínima da aba Agentes para caber o card que está na frente.
+    var preferredHeight: CGFloat {
+        if let first = permissions.first {
+            guard let questions = first.questions else { return 300 }
+            let options = questions.reduce(0) { $0 + max(1, $1.options.count) }
+            return min(560, 250 + CGFloat(questions.count) * 58 + CGFloat(options) * 30)
+        }
+        return prompts.isEmpty ? 176 : 290
+    }
     var isPoked: Bool { pokedAt.map { now.timeIntervalSince($0) < 0.8 } ?? false }
 
     var statusLine: String {
@@ -118,13 +144,31 @@ final class AgentMonitor {
         preferences.doNotDisturb = enabled
         // Pedidos abertos voltam ao terminal: ninguém vai responder pela notch.
         if enabled { permissions.map(\.id).forEach { decide($0, allow: nil) } }
+        touch()
     }
 
     /// Responde um pedido: permitir, negar ou `nil` para decidir no terminal.
     func decide(_ id: PendingPermission.ID, allow: Bool?) {
+        guard let pending = permissions.first(where: { $0.id == id }) else { return }
+        // Aprovar um plano exige devolver o próprio plano como entrada.
+        let body = allow == true && pending.summary.tool == "ExitPlanMode"
+            ? PermissionSummary.allowBody(updatedInput: pending.toolInput)
+            : PermissionSummary.responseBody(allow: allow)
+        finish(id, body: body)
+    }
+
+    /// Responde as perguntas do agente. Se faltar alguma resposta, a pergunta volta ao terminal.
+    func answer(_ id: PendingPermission.ID, answers: [String: String]) {
+        guard let pending = permissions.first(where: { $0.id == id }) else { return }
+        let body = AgentQuestion.answeredInput(pending.toolInput, answers: answers)
+            .map(PermissionSummary.allowBody(updatedInput:)) ?? PermissionSummary.responseBody(allow: nil)
+        finish(id, body: body)
+    }
+
+    private func finish(_ id: PendingPermission.ID, body: Data) {
         guard let index = permissions.firstIndex(where: { $0.id == id }) else { return }
         let pending = permissions.remove(at: index)
-        pending.connection.respond(body: PermissionSummary.responseBody(allow: allow))
+        pending.connection.respond(body: body)
         if !permissions.contains(where: { $0.sessionKey == pending.sessionKey }) {
             tracker.resolvePermission(sessionKey: pending.sessionKey, at: Date())
         }
@@ -137,6 +181,22 @@ final class AgentMonitor {
 
     func focusTerminal(for permission: PendingPermission) {
         TerminalFocus.activate(processID: tracker.sessions[permission.sessionKey]?.processID)
+    }
+
+    /// Traz o app do agente para a frente para você responder lá.
+    func openAgent(_ session: AgentSession) {
+        if TerminalFocus.activate(processID: session.processID) { return }
+        guard session.agent == .claude else { return }
+        let ids = ["com.anthropic.claudefordesktop", "com.anthropic.claude"]
+        if let app = ids.lazy.compactMap({ NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }).first {
+            app.activate()
+        }
+    }
+
+    /// Esconde o aviso desta sessão (a pergunta continua no app do agente).
+    func dismissPrompt(_ session: AgentSession) {
+        tracker.dismissPrompt(sessionKey: session.id, at: Date())
+        touch()
     }
 
     func poke() {
@@ -209,7 +269,9 @@ final class AgentMonitor {
 
     private func receivePermission(_ event: AgentEvent, body: Data, connection: HookConnection) {
         let key = "\(event.agent.rawValue):\(event.sessionID)"
-        guard preferences.permissionCards, !preferences.doNotDisturb else {
+        let questions = Self.questions(in: body)
+        let isQuestion = event.toolName == "AskUserQuestion"
+        guard preferences.permissionCards, !preferences.doNotDisturb, !isQuestion || questions != nil else {
             // Sem cards: o agente pergunta no próprio terminal, como sempre.
             connection.respond(body: PermissionSummary.responseBody(allow: nil))
             react(to: .needsAttention)
@@ -217,7 +279,8 @@ final class AgentMonitor {
         }
         let pending = PendingPermission(agent: event.agent, sessionKey: key,
                                         project: tracker.sessions[key]?.displayName ?? event.agent.displayName,
-                                        summary: PermissionSummary.make(from: body), receivedAt: Date(),
+                                        summary: PermissionSummary.make(from: body),
+                                        questions: questions, body: body, receivedAt: Date(),
                                         connection: connection)
         connection.onClosed = { [weak self] in
             // Respondido no terminal (ou o agente encerrou): o card some sozinho.
@@ -236,6 +299,13 @@ final class AgentMonitor {
             self?.decide(id, allow: nil)
         }
         react(to: .needsAttention)
+    }
+
+    private static func questions(in body: Data) -> [AgentQuestion]? {
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        guard json?["tool_name"] as? String == "AskUserQuestion",
+              let input = json?["tool_input"] as? [String: Any] else { return nil }
+        return AgentQuestion.parse(toolInput: input)
     }
 
     private func react(to transition: AgentTransition) {
@@ -264,6 +334,9 @@ final class AgentMonitor {
     /// Atualiza o relógio e agenda um único timer para o próximo prazo do rastreador.
     private func touch() {
         now = Date()
+        let hasDecision = needsDecision
+        if hadDecision, !hasDecision { onDecisionsCleared?() }
+        hadDecision = hasDecision
         tickTimer?.invalidate()
         tickTimer = nil
         guard let deadline = tracker.nextDeadline(after: now) else { return }

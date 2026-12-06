@@ -66,6 +66,8 @@ public struct AgentTracker: Equatable, Sendable {
     /// Aplica um evento de hook. Retorna o que mudou para o app reagir (som, abrir a notch).
     @discardableResult
     public mutating func apply(_ event: AgentEvent, at now: Date) -> AgentTransition {
+        // Forks internos do Claude (sugestão do próximo prompt) não são trabalho de verdade.
+        if event.isPhantomFork { return .none }
         let key = "\(event.agent.rawValue):\(event.sessionID)"
         if event.name == "SessionEnd" {
             sessions[key] = nil
@@ -90,7 +92,8 @@ public struct AgentTracker: Equatable, Sendable {
             session.subagents = 0
             next = .thinking
         case "PreToolUse":
-            next = session.subagents > 0 ? .subagents(count: session.subagents) : .working(tool: event.toolName ?? "")
+            let tool = event.toolName == AgentPromptInfo.wrapUpTool ? "" : event.toolName ?? ""
+            next = session.subagents > 0 ? .subagents(count: session.subagents) : .working(tool: tool)
         case "PostToolUse", "PostToolUseFailure":
             if event.isInterrupt { next = .idle; session.subagents = 0 }
             else { next = session.subagents > 0 ? .subagents(count: session.subagents) : .thinking }
@@ -119,13 +122,14 @@ public struct AgentTracker: Equatable, Sendable {
                 next = .waiting(reason: "Precisa da sua resposta")
                 transition = .needsAttention
             case "idle_prompt":
-                if !previous.isBusy { next = .idle }
+                if !previous.isBusy, session.prompt == nil { next = .idle }
             default:
                 break
             }
         case "Stop":
             session.subagents = 0
-            next = .done
+            // O turno acabou mas deixou uma pergunta: continua esperando você.
+            next = session.prompt != nil ? previous : .done
             transition = .finished
         case "StopFailure":
             session.subagents = 0
@@ -138,10 +142,40 @@ public struct AgentTracker: Equatable, Sendable {
             break
         }
 
+        switch event.prompt {
+        case .show(let info):
+            let isNew = session.prompt != info
+            session.prompt = info
+            next = .waiting(reason: info.kind == .nextStep ? "Espera sua decisão" : "Precisa da sua resposta")
+            var wasWaiting = false
+            if case .waiting = previous { wasWaiting = true }
+            if isNew || !wasWaiting { transition = .needsAttention }
+        case .clear:
+            session.prompt = nil
+        case .keep:
+            break
+        }
+
         if next != previous { session.activitySince = now }
         session.activity = next
         sessions[key] = session
         return transition
+    }
+
+    /// Você viu o aviso e o dispensou na notch (a resposta continua no app do agente).
+    public mutating func dismissPrompt(sessionKey: String, at now: Date) {
+        guard var session = sessions[sessionKey], session.prompt != nil else { return }
+        session.prompt = nil
+        if case .waiting = session.activity {
+            session.activity = .idle
+            session.activitySince = now
+        }
+        sessions[sessionKey] = session
+    }
+
+    /// Sessões que esperam uma resposta sua no app do agente, mais recentes primeiro.
+    public var pendingPrompts: [AgentSession] {
+        sessions.values.filter { $0.prompt != nil }.sorted { $0.lastEvent > $1.lastEvent }
     }
 
     /// O pedido de permissão foi respondido (no Nimbo ou no terminal).
