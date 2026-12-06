@@ -32,36 +32,36 @@ struct NotchView: View {
     private var compact: Bool { model.geometry.expandedWidth < 520 }
     private var contentViewportHeight: CGFloat { max(1, model.geometry.bodyHeight - 100) }
     private var contentMinimumHeight: CGFloat {
-        if model.showsAppearance { return 450 }
         switch model.tab {
         case .focus: return compact ? 176 : 208
         case .weather: return compact ? 184 : 208
         case .music: return model.music.message == nil ? 184 : 224
         case .volume: return 176
+        case .agents: return model.agents.preferredHeight
         case .files: return 190
         case .notes: return 180
         }
     }
 
     @ViewBuilder private var page: some View {
-        if model.showsAppearance {
-            AppearanceView(settings: model.appearance)
-        } else {
-            switch model.tab {
-            case .focus: FocusView(timer: model.focus, power: model.power, compact: compact)
-            case .weather: WeatherView(weather: model.weather, compact: compact)
-            case .music: MusicView(music: model.music)
-            case .volume: MixerView(model: model.mixer)
-            case .files: ShelfView(shelf: model.shelf)
-            case .notes: NotesView(text: $model.note)
-            }
+        switch model.tab {
+        case .focus: FocusView(timer: model.focus, power: model.power, compact: compact)
+        case .weather: WeatherView(weather: model.weather, compact: compact)
+        case .music: MusicView(music: model.music)
+        case .volume: MixerView(model: model.mixer)
+        case .agents: AgentsView(agents: model.agents, compact: compact,
+                                 openSettings: { model.openSettings?(.agents) })
+        case .files: ShelfView(shelf: model.shelf)
+        case .notes: NotesView(text: $model.note)
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            if model.isExpanded || model.isAnimating {
+            if (model.isExpanded || model.isAnimating) && model.isNimbus {
+                nimbus
+            } else if model.isExpanded || model.isAnimating {
                 VStack(spacing: 10) {
                     tabs
                     ScrollView(.vertical) {
@@ -102,14 +102,35 @@ struct NotchView: View {
         .onExitCommand { model.collapse(force: true) }
     }
 
+    /// Nimbus: só a caixa da decisão do agente, medida para a notch crescer na medida certa.
+    private var nimbus: some View {
+        let padding = AppModel.nimbusPadding
+        let width = model.nimbusWidth - padding.horizontal * 2
+        return ScrollView(.vertical) {
+            DecisionCard(agents: model.agents)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.setNimbusContentHeight($0) }
+        }
+        .scrollIndicators(.automatic)
+        .frame(width: width, height: min(model.nimbusContentHeight, model.nimbusMaxContentHeight))
+        .padding(.top, padding.top)
+        .padding(.bottom, padding.bottom)
+        .frame(width: model.presentationWidth, height: max(0, model.presentationHeight - model.geometry.headerHeight),
+               alignment: .top)
+        .clipped()
+        .opacity(min(1, max(0, (model.revealProgress - 0.2) / 0.6)))
+        .allowsHitTesting(model.isExpanded && model.revealProgress > 0.75)
+        .accessibilityHidden(!model.isExpanded)
+    }
+
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
-                Image(systemName: model.focus.isRunning ? "circle.dotted.circle.fill" : "cloud.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.mint)
-                Text("nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .frame(width: 44 * model.revealProgress, alignment: .leading)
+                headerIcon
+                Text(model.isNimbus ? "nimbus" : "nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .frame(width: (model.isNimbus ? 54 : 44) * model.revealProgress, alignment: .leading)
                     .opacity(model.revealProgress).clipped()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -130,21 +151,42 @@ struct NotchView: View {
         .frame(width: model.presentationWidth)
         .frame(height: model.geometry.headerHeight)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if model.isExpanded { model.collapse(force: true) } else { model.expand() }
-        }
+        .onTapGesture { tapHeader() }
+        .help(model.isNimbus ? "Abrir o painel completo" : "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Nimbo, bateria \(model.power.label)")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            if model.isExpanded { model.collapse(force: true) } else { model.expand() }
+        .accessibilityAction { tapHeader() }
+    }
+
+    /// No Nimbus o topo abre o painel completo; nos outros estados, abre ou fecha.
+    private func tapHeader() {
+        if model.isNimbus && model.isExpanded { model.openFullPanel() }
+        else if model.isExpanded { model.collapse(force: true) }
+        else { model.expand() }
+    }
+
+    /// O mascote ocupa o lugar do ícone e fica visível mesmo com a notch recolhida.
+    /// Em repouso anima num ritmo mais leve; com agentes ativos, no ritmo normal.
+    @ViewBuilder private var headerIcon: some View {
+        let agents = model.agents
+        if agents.preferences.isEnabled, agents.preferences.mascotInNotch {
+            IsolatedMascot(mood: agents.mood, size: 22,
+                       animated: agents.preferences.animateInNotch && !reduceMotion,
+                       poked: agents.isPoked,
+                       frameRate: agents.mood.isLively ? 20 : 3)
+                .frame(width: 22, height: 22)
+        } else {
+            Image(systemName: model.focus.isRunning ? "circle.dotted.circle.fill" : "cloud.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.mint)
         }
     }
 
     private var tabs: some View {
         HStack(spacing: 4) {
-            ForEach(NotchTab.allCases, id: \.self) { tab in
-                Button { model.tab = tab; model.showsAppearance = false } label: {
+            ForEach(model.visibleTabs, id: \.self) { tab in
+                Button { model.tab = tab } label: {
                     Group {
                         if compact { Text(tab.rawValue) }
                         else { Label(tab.rawValue, systemImage: tab.symbol) }
@@ -152,12 +194,12 @@ struct NotchView: View {
                         .font(.system(size: compact ? 11 : 12, weight: .medium))
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
-                        .background(model.tab == tab && !model.showsAppearance ? Color(white: 0.15).opacity(surfaceOpacity) : .clear,
+                        .background(model.tab == tab ? Color(white: 0.15).opacity(surfaceOpacity) : .clear,
                                     in: RoundedRectangle(cornerRadius: 9))
-                        .foregroundStyle(model.tab == tab && !model.showsAppearance ? .white : Palette.muted)
+                        .foregroundStyle(model.tab == tab ? .white : Palette.muted)
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(model.tab == tab && !model.showsAppearance ? .isSelected : [])
+                .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
             }
         }
         .padding(3)
@@ -167,17 +209,23 @@ struct NotchView: View {
 
     private var footer: some View {
         HStack {
-            Circle().fill(Palette.mint).frame(width: 4, height: 4)
-            Text("Um pouco mais de espaço mental.").font(.system(size: 10)).foregroundStyle(Palette.muted)
+            if model.preferences.showTagline {
+                Circle().fill(Palette.mint).frame(width: 4, height: 4)
+                Text("Um pouco mais de espaço mental.").font(.system(size: 10)).foregroundStyle(Palette.muted)
+            }
             Spacer()
-            Button { model.showsAppearance.toggle() } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .foregroundStyle(model.showsAppearance ? Palette.mint : Palette.muted)
+            if model.agents.preferences.doNotDisturb {
+                Image(systemName: "moon.fill").font(.system(size: 10)).foregroundStyle(Palette.mint)
+                    .help("Não perturbe ativo").accessibilityLabel("Não perturbe ativo")
+            }
+            Button { model.openSettings?(.general) } label: {
+                Image(systemName: "gearshape")
+                    .foregroundStyle(Palette.muted)
                     .frame(width: 22, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Aparência e opacidade")
-            .accessibilityLabel("Aparência e opacidade")
+            .help("Ajustes do Nimbo")
+            .accessibilityLabel("Ajustes do Nimbo")
             Button { model.togglePin() } label: {
                 Image(systemName: model.isPinned ? "pin.fill" : "pin")
                     .foregroundStyle(model.isPinned ? Palette.mint : Palette.muted)
@@ -187,6 +235,10 @@ struct NotchView: View {
             .accessibilityLabel(model.isPinned ? "Desafixar painel" : "Manter painel aberto")
             Menu {
                 Button("Fechar painel") { model.collapse(force: true) }
+                Button(model.agents.preferences.doNotDisturb ? "Desligar Não perturbe" : "Ligar Não perturbe") {
+                    model.agents.setDoNotDisturb(!model.agents.preferences.doNotDisturb)
+                }
+                Button("Ajustes…") { model.openSettings?(.general) }
                 Divider()
                 Button("Sair do Nimbo") { NSApp.terminate(nil) }
             } label: { Image(systemName: "ellipsis").foregroundStyle(Palette.muted) }

@@ -63,7 +63,9 @@ final class FocusTimer {
             completedToday += 1
             stopTicking()
             save()
-            if playSound { NSSound.beep() }
+            if playSound, UserDefaults.standard.object(forKey: "focus.sound") as? Bool ?? true {
+                if NSSound(named: NSSound.Name("Glass"))?.play() != true { NSSound.beep() }
+            }
         }
     }
 

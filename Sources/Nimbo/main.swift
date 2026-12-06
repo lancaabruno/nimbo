@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: PanelController!
     private var statusItem: NSStatusItem!
     private var pinItem: NSMenuItem!
+    private var quietItem: NSMenuItem!
+    private var settings: SettingsWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // One panel and one IOKit listener per process, even if opened from Finder twice.
@@ -18,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         model = AppModel()
         controller = PanelController(model: model)
+        settings = SettingsWindowController(model: model)
+        model.openSettings = { [weak self] section in self?.settings.show(section) }
         installApplicationMenu()
         installMenu()
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
@@ -43,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let applicationItem = NSMenuItem()
         main.addItem(applicationItem)
         let applicationMenu = NSMenu(title: "Nimbo")
+        applicationMenu.addItem(item("Ajustes…", action: #selector(openSettings), key: ","))
+        applicationMenu.addItem(.separator())
         applicationMenu.addItem(item("Sair do Nimbo", action: #selector(quit), key: "q"))
         applicationItem.submenu = applicationMenu
 
@@ -70,7 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pinItem = item("Manter painel aberto", action: #selector(togglePin))
         menu.addItem(pinItem)
         menu.addItem(.separator())
-        menu.addItem(item("Aparência…", action: #selector(appearance)))
+        quietItem = item("Não perturbe", action: #selector(toggleQuiet))
+        menu.addItem(quietItem)
+        menu.addItem(item("Ajustes…", action: #selector(openSettings), key: ","))
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let info = NSMenuItem(title: "Nimbo · \(version)", action: nil, keyEquivalent: "")
         info.isEnabled = false
@@ -85,10 +93,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) { pinItem.state = model.isPinned ? .on : .off }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        pinItem.state = model.isPinned ? .on : .off
+        quietItem.state = model.agents.preferences.doNotDisturb ? .on : .off
+    }
     @objc private func open() { controller.open() }
     @objc private func togglePin() { model.togglePin() }
-    @objc private func appearance() { model.showsAppearance = true; controller.open() }
+    @objc private func openSettings() { settings.show(.general) }
+    @objc private func toggleQuiet() { model.agents.setDoNotDisturb(!model.agents.preferences.doNotDisturb) }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func screensChanged() { controller.layout() }
     @objc private func hide() { controller.hide() }

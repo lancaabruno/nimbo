@@ -4,9 +4,11 @@ import NimboCore
 import NimboMixer
 
 enum NotchTab: String, CaseIterable {
-    case focus = "Foco", weather = "Clima", music = "Música", volume = "Volume", files = "Arquivos", notes = "Notas"
+    case focus = "Foco", weather = "Clima", music = "Música", volume = "Volume", agents = "Agentes"
+    case files = "Arquivos", notes = "Notas"
     var symbol: String {
         switch self {
+        case .agents: "sparkles"
         case .focus: "circle.dotted"
         case .weather: "cloud.sun"
         case .music: "music.note"
@@ -26,18 +28,47 @@ final class AppModel {
     let music = MusicService()
     let mixer = MixerModel()
     let appearance = AppearanceSettings()
+    let preferences = NimboPreferences()
+    let agents = AgentMonitor()
     var tab: NotchTab = .focus
-    var showsAppearance = false
     var isExpanded = false
     private(set) var isFullscreen = false
     var isAnimating = false
     var isPinned = false
+    /// Modo compacto: só a caixa da decisão do agente, mais estreita que o painel.
+    private(set) var isNimbus = false
+    private(set) var nimbusContentHeight: CGFloat = 150
     var isDropTargeted = false
     var geometry = NotchGeometry(screenWidth: 1512, cameraWidth: 180, cameraHeight: 32)
     var presentationWidth: CGFloat = 230
     var presentationHeight: CGFloat = 32
     var revealProgress: Double {
-        min(1, max(0, (presentationHeight - geometry.headerHeight) / max(1, geometry.bodyHeight)))
+        min(1, max(0, (presentationHeight - geometry.headerHeight) / max(1, targetBodyHeight)))
+    }
+
+    static let nimbusPadding: (top: CGFloat, bottom: CGFloat, horizontal: CGFloat) = (6, 14, 16)
+
+    /// Um pouco mais estreito que o painel, mas com espaço para o mascote ao lado da câmera.
+    var nimbusWidth: CGFloat {
+        min(geometry.expandedWidth, max(geometry.collapsedWidth + 130, geometry.expandedWidth - 70))
+    }
+
+    private var nimbusBodyHeight: CGFloat {
+        return min(nimbusMaxContentHeight, nimbusContentHeight) + Self.nimbusPadding.top + Self.nimbusPadding.bottom
+    }
+
+    private var targetBodyHeight: CGFloat { isNimbus ? nimbusBodyHeight : geometry.bodyHeight }
+    /// Altura máxima do card do Nimbus antes de rolar.
+    var nimbusMaxContentHeight: CGFloat { max(200, geometry.expandedHeight + 80) }
+
+    /// Tamanho alvo da notch no estado atual (recolhida, Nimbus ou painel).
+    var targetWidth: CGFloat {
+        guard isExpanded else { return geometry.collapsedWidth }
+        return isNimbus ? nimbusWidth : geometry.expandedWidth
+    }
+    var targetHeight: CGFloat {
+        guard isExpanded else { return geometry.headerHeight }
+        return geometry.headerHeight + targetBodyHeight
     }
     var backgroundOpacity: Double {
         appearance.collapsedOpacity + (appearance.expandedOpacity - appearance.collapsedOpacity) * revealProgress
@@ -47,19 +78,78 @@ final class AppModel {
         didSet { UserDefaults.standard.set(note, forKey: "notes.text") }
     }
     @ObservationIgnored var expansionChanged: (() -> Void)?
+    /// Abre a janela de Ajustes numa seção.
+    @ObservationIgnored var openSettings: ((SettingsSection) -> Void)?
     @ObservationIgnored private var collapseTask: Task<Void, Never>?
+    @ObservationIgnored private var isHovering = false
 
-    init() { note = UserDefaults.standard.string(forKey: "notes.text") ?? "" }
+    init() {
+        note = UserDefaults.standard.string(forKey: "notes.text") ?? ""
+        if let start = NotchTab(rawValue: preferences.startTab), visibleTabs.contains(start) { tab = start }
+        else { tab = visibleTabs.first ?? .focus }
+        agents.onAttention = { [weak self] in self?.showAgents() }
+        // Decisão respondida (aqui ou no terminal): fecha como se o ponteiro tivesse saído.
+        agents.onDecisionsCleared = { [weak self] in
+            guard let self else { return }
+            // O Nimbus só existia para a decisão: fecha mesmo com o ponteiro em cima.
+            if self.isNimbus && self.isExpanded { self.collapse(force: true) }
+            else if !self.isHovering { self.hover(false) }
+        }
+    }
+
+    /// Abas na ordem, sem as que o usuário escondeu (sempre ao menos uma).
+    var visibleTabs: [NotchTab] {
+        let visible = NotchTab.allCases.filter { !preferences.hiddenTabs.contains($0.rawValue) }
+        return visible.isEmpty ? [.focus] : visible
+    }
+
+    /// Se a aba atual foi escondida, vai para a primeira visível.
+    func ensureVisibleTab() {
+        if !visibleTabs.contains(tab) { tab = visibleTabs.first ?? .focus }
+    }
+
+    /// Um agente espera uma decisão sua. Com a notch recolhida, abre só o Nimbus: a caixa do
+    /// pedido, sem abas nem rodapé. Com o painel já aberto, vai para a aba Agentes.
+    /// Abre inclusive em tela cheia: o agente está parado esperando você.
+    func showAgents() {
+        collapseTask?.cancel()
+        if isExpanded && !isNimbus {
+            if visibleTabs.contains(.agents) { tab = .agents }
+            return
+        }
+        if visibleTabs.contains(.agents) { tab = .agents }
+        guard !isExpanded else { return }
+        isNimbus = true
+        isExpanded = true
+        expansionChanged?()
+    }
+
+    /// Troca o Nimbus pelo painel completo, na aba Agentes.
+    func openFullPanel() {
+        guard isNimbus else { return }
+        isNimbus = false
+        if visibleTabs.contains(.agents) { tab = .agents }
+        expansionChanged?()
+    }
+
+    /// Altura medida do card do Nimbus; a notch acompanha quando o conteúdo muda.
+    func setNimbusContentHeight(_ height: CGFloat) {
+        guard height > 0, abs(height - nimbusContentHeight) > 0.5 else { return }
+        nimbusContentHeight = height
+        if isNimbus && isExpanded { expansionChanged?() }
+    }
 
     func expand() {
         collapseTask?.cancel()
         guard !isExpanded else { return }
+        isNimbus = false
         isExpanded = true
         expansionChanged?()
     }
 
     func collapse(force: Bool = false) {
-        guard force || ((!isPinned || isFullscreen) && !shelf.isChoosing && !isDropTargeted) else { return }
+        guard force || ((!isPinned || isFullscreen) && !shelf.isChoosing && !isDropTargeted
+                        && !agents.needsDecision) else { return }
         collapseTask?.cancel()
         guard isExpanded else { return }
         isExpanded = false
@@ -73,10 +163,15 @@ final class AppModel {
     }
 
     func hover(_ inside: Bool) {
+        isHovering = inside
         collapseTask?.cancel()
-        if inside { expand(); return }
+        if inside {
+            if preferences.hoverToExpand || isFullscreen { expand() }
+            return
+        }
+        let delay = preferences.collapseDelay
         collapseTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
             guard !Task.isCancelled else { return }
             self?.collapse()
         }
@@ -91,5 +186,6 @@ final class AppModel {
         weather.stop()
         music.stop()
         mixer.tearDownAllTaps()
+        agents.stop()
     }
 }
