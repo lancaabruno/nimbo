@@ -1,14 +1,16 @@
 import AppKit
 import Observation
 import NimboCore
+import NimboMixer
 
 enum NotchTab: String, CaseIterable {
-    case focus = "Foco", weather = "Clima", music = "Música", files = "Arquivos", notes = "Notas"
+    case focus = "Foco", weather = "Clima", music = "Música", volume = "Volume", files = "Arquivos", notes = "Notas"
     var symbol: String {
         switch self {
         case .focus: "circle.dotted"
         case .weather: "cloud.sun"
         case .music: "music.note"
+        case .volume: "slider.vertical.3"
         case .files: "tray"
         case .notes: "note.text"
         }
@@ -22,6 +24,7 @@ final class AppModel {
     let shelf = FileShelf()
     let weather = WeatherService()
     let music = MusicService()
+    let mixer = MixerModel()
     let appearance = AppearanceSettings()
     var tab: NotchTab = .focus
     var showsAppearance = false
@@ -87,5 +90,6 @@ final class AppModel {
         power.stop()
         weather.stop()
         music.stop()
+        mixer.tearDownAllTaps()
     }
 }

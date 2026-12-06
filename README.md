@@ -2,7 +2,7 @@
 
 Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado na interação de painéis junto à câmera do MacBook.
 
-**Versão 0.2.2 · macOS 14 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
+**Versão 0.3.0 · macOS 14.2 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
 
 ## O que já funciona
 
@@ -12,6 +12,7 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 - **Música:** Apple Music e Spotify por Apple Events públicos, com faixa/artista, progresso, anterior, play/pause e próxima. Selecione Música → Conectar para autorizar o player no macOS. O app não abre players nem inicia reprodução automaticamente.
 - **Opacidade:** controles independentes para aberto e retraído em Aparência (ícone de sliders no rodapé ou menu da barra). Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
 - **Dimensões:** painel padrão menor, de 480 × 320 pt. Em Aparência, ajuste largura (400–720 pt) e altura (280–520 pt), com atualização imediata e valores salvos. “Tamanho padrão” restaura apenas as medidas, preservando as opacidades. O conteúdo se adapta e oferece rolagem quando necessário; a notch retraída mantém seu tamanho.
+- **Volume por app:** aba Volume com a saída do sistema (troque entre alto-falantes, AirPods…), volume geral e o volume de cada app de 0 a 200%, com mudo, medidor de pico e voltar para 100%. Ajustes salvos por app valem de novo quando ele abre; apps em 100% tocam direto, sem passar pelo mixer. Clique direito numa linha para fixar no topo ou ocultar. Teclado: ↑/↓ escolhem o app, ←/→ mudam 5%, `M` silencia, `0` volta para 100%. Apps com o microfone aberto (chamadas) não são interceptados. Pede a permissão Gravação de Áudio do Sistema; nenhum áudio é gravado nem sai do Mac.
 - **Bateria:** carga e carregamento do sistema, atualizados por eventos do IOKit.
 - **Foco:** sessões de 15, 25 ou 50 minutos, pausa, retomada, progresso e contador diário. O prazo é salvo; continua correto após repouso ou reinício do app. Há um sinal sonoro ao concluir enquanto o app está aberto.
 - **Mac acordado:** evita repouso automático do sistema enquanto ativado. Não impede fechar a tampa nem o comando Repousar. É liberado ao desativar ou sair.
@@ -48,9 +49,11 @@ swift test
 
 | Pasta | Responsabilidade |
 | --- | --- |
-| `Sources/NimboCore` | Timer, mola de animação, geometria e modelos do Open-Meteo |
+| `Sources/NimboCore` | Timer, mola de animação, geometria, modelos do Open-Meteo e estilo do painel |
+| `Sources/NimboMixer` | Volume por app: Core Audio Process Taps, saída do sistema e a aba Volume |
 | `Sources/Nimbo` | Painel AppKit, views SwiftUI e serviços locais |
 | `Tests/NimboCoreTests` | Timer, geometria, continuidade da mola e leitura segura do clima |
+| `Tests/NimboMixerTests` | Mixer com dependências falsas, processamento do áudio, permissão e textos |
 | `Resources` | Identidade e metadados do app |
 | `scripts` | Compilação do bundle e ícone desenhado em AppKit |
 | `.github/workflows` | Testes, build e artefato de instalação no GitHub Actions |
@@ -66,8 +69,23 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 - Notas, timer e contador ficam no domínio local `com.lancaabruno.nimbo` do UserDefaults. Não há criptografia adicional nem sincronização.
 - A bandeja guarda referências temporárias. Esvazia ao sair; arquivos movidos ou apagados na origem deixam de estar disponíveis.
 - O controle de música depende da permissão de Automação para cada player. Metadados e comandos são locais; o app não lê conteúdo de outros apps. Players em navegadores não são controlados nesta versão. Se o acesso foi negado, libere Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação.
-- Não há controle de áudio por app, brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
+- O volume por app intercepta só os apps que você alterou, por um *process tap* e um dispositivo agregado privado. Sem a permissão Gravação de Áudio do Sistema, nenhum app é interceptado e os ajustes ficam salvos. Libere em Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e Áudio do Sistema.
+- Não há brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
 - O executável de desenvolvimento não é notarizado. Assinatura Developer ID e distribuição de releases são etapas futuras.
+
+## Diagnóstico do volume
+
+Lista os apps que o Core Audio vê e sai, sem alterar nada:
+
+```bash
+dist/Nimbo.app/Contents/MacOS/Nimbo --list
+```
+
+Passa um app pelo mixer em 100% por 4 s e mostra o layout dos streams e o pico de cada canal. Feche o Nimbo antes:
+
+```bash
+open -n -W --stdout /dev/stdout dist/Nimbo.app --args --diagnose com.spotify.client
+```
 
 ## Validação manual
 
@@ -83,9 +101,12 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 10. Mude as opacidades, recolha/abra e reinicie. Confira que os valores permanecem independentes; Restaurar retorna ambos a 100%.
 11. Ajuste largura e altura ao mínimo/máximo e confira as abas. Reinicie para verificar persistência; Restaurar retorna as dimensões a 480 × 320 pt.
 12. Entre em tela cheia nativa e fullscreen sem bordas na tela da notch: ela deve desaparecer recolhida, expandir pelo mouse e sumir ao sair da área. Saia da tela cheia e confira a opacidade original. Repita com o painel fixado e com outro monitor.
+13. Abra Volume, permita a Gravação de Áudio do Sistema e toque algo. Mude o volume de um app, silencie, volte para 100% e troque a saída. Reinicie o app e confira que o ajuste continua valendo. Numa chamada, o app deve aparecer como “Microfone em uso”.
 
 ## Próximas versões
 
 Prioridade: validar estabilidade no uso diário e em diferentes MacBooks. Depois, adicionar preferências de tela, outras cidades e distribuição assinada.
+
+O volume por app foi trazido do projeto [volume_mixer](https://github.com/eduardobispof/volume_mixer).
 
 Projeto independente. Não usa código, marca nem serviços do Sapphire.
