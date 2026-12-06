@@ -10,7 +10,7 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 - **Ocultação em tela cheia:** ao entrar em tela cheia na tela da notch, o painel recolhe e fica totalmente invisível, incluindo ícones. A área do topo continua detectando o mouse: passe por ela para expandir e usar o Nimbo. Ao retirar o mouse, recolhe e some novamente, mesmo se estava fixado. Sair de tela cheia restaura a aparência configurada; suas opacidades permanecem salvas.
 - **Clima de Campinas/SP:** temperatura, sensação térmica, máximas/mínimas, probabilidade de chuva e próximas cinco horas. Atualiza a cada 20 minutos, com cache local e indicação de falha de conexão.
 - **Música:** Apple Music e Spotify por Apple Events públicos, com faixa/artista, progresso, anterior, play/pause e próxima. Selecione Música → Conectar para autorizar o player no macOS. O app não abre players nem inicia reprodução automaticamente.
-- **Opacidade:** controles independentes para aberto e retraído em Aparência (ícone de sliders no rodapé ou menu da barra). Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
+- **Opacidade:** controles independentes para aberto e retraído em Ajustes → Aparência. Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
 - **Dimensões:** painel padrão menor, de 480 × 320 pt. Em Aparência, ajuste largura (400–720 pt) e altura (280–520 pt), com atualização imediata e valores salvos. “Tamanho padrão” restaura apenas as medidas, preservando as opacidades. O conteúdo se adapta e oferece rolagem quando necessário; a notch retraída mantém seu tamanho.
 - **Volume por app:** aba Volume com a saída do sistema (troque entre alto-falantes, AirPods…), volume geral e o volume de cada app de 0 a 200%, com mudo, medidor de pico e voltar para 100%. Ajustes salvos por app valem de novo quando ele abre; apps em 100% tocam direto, sem passar pelo mixer. Clique direito numa linha para fixar no topo ou ocultar. Teclado: ↑/↓ escolhem o app, ←/→ mudam 5%, `M` silencia, `0` volta para 100%. Apps com o microfone aberto (chamadas) não são interceptados. Pede a permissão Gravação de Áudio do Sistema; nenhum áudio é gravado nem sai do Mac.
 - **Bateria:** carga e carregamento do sistema, atualizados por eventos do IOKit.
@@ -18,7 +18,11 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 - **Mac acordado:** evita repouso automático do sistema enquanto ativado. Não impede fechar a tampa nem o comando Repousar. É liberado ao desativar ou sair.
 - **Arquivos:** solte até 24 itens na notch ou use o seletor. Arraste para o Finder ou outro app; a lupa mostra o original. Remover ou limpar a bandeja não apaga os arquivos.
 - **Notas rápidas:** texto salvo automaticamente neste Mac.
-- **Barra de menus:** abrir, fixar e sair, sem ícone permanente no Dock.
+- **Agentes:** aba Agentes com um mascote próprio (uma nuvenzinha) que reage ao Claude Code e ao Codex em tempo real: pensando, trabalhando, malabarismo com subagentes, compactando, pedindo atenção, erro, comemorando ao concluir e cochilando sem atividade. Os olhos seguem o cursor e um clique cutuca. O mascote fica sempre visível na notch, inclusive recolhida. Lista as sessões com o estado e um botão para ir ao terminal de cada uma.
+- **Permissões na notch:** quando um agente pede para usar uma ferramenta, a notch abre com um card para Permitir, Negar ou deixar no terminal. Se você responder no terminal primeiro, o card some sozinho.
+- **Avisos e Não perturbe:** som ao concluir e ao pedir permissão (no máximo um a cada 10 s). Não perturbe silencia os sons, não abre a notch e deixa as permissões no terminal.
+- **Ajustes:** janela com todas as opções (engrenagem no rodapé, menu da barra ou ⌘,): abrir ao iniciar sessão, abrir ao passar o mouse, tempo para recolher, abas visíveis e aba inicial, aparência, agentes, foco, música, volume e clima.
+- **Barra de menus:** abrir, fixar, Não perturbe, Ajustes e sair, sem ícone permanente no Dock.
 
 O app prefere a tela com câmera integrada. Em uma tela sem notch, usa um painel no centro superior. Recalcula a posição quando a configuração das telas muda.
 
@@ -49,10 +53,10 @@ swift test
 
 | Pasta | Responsabilidade |
 | --- | --- |
-| `Sources/NimboCore` | Timer, mola de animação, geometria, modelos do Open-Meteo e estilo do painel |
+| `Sources/NimboCore` | Timer, mola de animação, geometria, modelos do Open-Meteo, estados dos agentes, HTTP local e hooks |
 | `Sources/NimboMixer` | Volume por app: Core Audio Process Taps, saída do sistema e a aba Volume |
 | `Sources/Nimbo` | Painel AppKit, views SwiftUI e serviços locais |
-| `Tests/NimboCoreTests` | Timer, geometria, continuidade da mola e leitura segura do clima |
+| `Tests/NimboCoreTests` | Timer, geometria, mola, clima, estados dos agentes, HTTP local e instalação dos hooks |
 | `Tests/NimboMixerTests` | Mixer com dependências falsas, processamento do áudio, permissão e textos |
 | `Resources` | Identidade e metadados do app |
 | `scripts` | Compilação do bundle e ícone desenhado em AppKit |
@@ -70,6 +74,7 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 - A bandeja guarda referências temporárias. Esvazia ao sair; arquivos movidos ou apagados na origem deixam de estar disponíveis.
 - O controle de música depende da permissão de Automação para cada player. Metadados e comandos são locais; o app não lê conteúdo de outros apps. Players em navegadores não são controlados nesta versão. Se o acesso foi negado, libere Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação.
 - O volume por app intercepta só os apps que você alterou, por um *process tap* e um dispositivo agregado privado. Sem a permissão Gravação de Áudio do Sistema, nenhum app é interceptado e os ajustes ficam salvos. Libere em Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e Áudio do Sistema.
+- Os agentes falam com o Nimbo por um servidor HTTP que só escuta em `127.0.0.1:48233`. Em Ajustes → Agentes, Conectar adiciona hooks do Nimbo a `~/.claude/settings.json` ou `~/.codex/hooks.json` (uma cópia fica em `.nimbo-backup`), sem mexer nos hooks de outros apps; Desconectar remove só os do Nimbo. Os hooks chamam `~/Library/Application Support/Nimbo/nimbo-hook.sh`, que envia o evento com `curl`. Com o Nimbo fechado o agente segue normalmente. O Codex precisa de `[features] hooks = true` no `~/.codex/config.toml`.
 - Não há brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
 - O executável de desenvolvimento não é notarizado. Assinatura Developer ID e distribuição de releases são etapas futuras.
 
@@ -102,11 +107,12 @@ open -n -W --stdout /dev/stdout dist/Nimbo.app --args --diagnose com.spotify.cli
 11. Ajuste largura e altura ao mínimo/máximo e confira as abas. Reinicie para verificar persistência; Restaurar retorna as dimensões a 480 × 320 pt.
 12. Entre em tela cheia nativa e fullscreen sem bordas na tela da notch: ela deve desaparecer recolhida, expandir pelo mouse e sumir ao sair da área. Saia da tela cheia e confira a opacidade original. Repita com o painel fixado e com outro monitor.
 13. Abra Volume, permita a Gravação de Áudio do Sistema e toque algo. Mude o volume de um app, silencie, volte para 100% e troque a saída. Reinicie o app e confira que o ajuste continua valendo. Numa chamada, o app deve aparecer como “Microfone em uso”.
+14. Em Ajustes → Agentes, conecte o Claude Code. Numa sessão nova, confira os estados do mascote, um pedido de permissão (Permitir, Negar e responder no terminal) e Não perturbe. Desconecte e confira que só os hooks do Nimbo saíram.
 
 ## Próximas versões
 
 Prioridade: validar estabilidade no uso diário e em diferentes MacBooks. Depois, adicionar preferências de tela, outras cidades e distribuição assinada.
 
-O volume por app foi trazido do projeto [volume_mixer](https://github.com/eduardobispof/volume_mixer).
+O volume por app foi trazido do projeto [volume_mixer](https://github.com/eduardobispof/volume_mixer). O acompanhamento de agentes é inspirado no [Clawd on Desk](https://github.com/rullerzhou-afk/clawd-on-desk), com mascote, animações e código próprios: nenhuma arte ou código do Clawd está no Nimbo.
 
 Projeto independente. Não usa código, marca nem serviços do Sapphire.

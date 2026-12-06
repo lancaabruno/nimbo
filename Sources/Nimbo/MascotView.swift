@@ -1,0 +1,438 @@
+import AppKit
+import SwiftUI
+import NimboCore
+
+/// O mascote do Nimbo: uma nuvem pequena que reage aos agentes.
+/// Desenho e animações originais, feitos em código, sem imagens externas.
+struct MascotView: View {
+    var mood: MascotMood
+    var size: CGFloat
+    /// Anima continuamente. Desligado, desenha um quadro parado (sem custo em repouso).
+    var animated: Bool
+    var poked = false
+    var tracksPointer = false
+    /// Quadros por segundo enquanto anima (menos em repouso, para gastar menos energia).
+    var frameRate: Double = 30
+
+    var body: some View {
+        Group {
+            if !animated {
+                frame(t: 0)
+            } else if frameRate >= 30 {
+                TimelineView(.animation(minimumInterval: 1.0 / frameRate)) { frame(t: $0.date.timeIntervalSinceReferenceDate) }
+            } else if mood == .idle {
+                // Em repouso só a piscada muda de forma visível: desenha apenas os quadros dela.
+                TimelineView(BlinkSchedule()) { frame(t: $0.date.timeIntervalSinceReferenceDate) }
+            } else {
+                // Ritmo baixo: um timer periódico, sem manter o display link a 60 Hz.
+                TimelineView(.periodic(from: .now, by: 1.0 / frameRate)) { frame(t: $0.date.timeIntervalSinceReferenceDate) }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel(Self.accessibilityLabel(mood))
+    }
+
+    private func frame(t: Double) -> some View {
+        Canvas { canvas, canvasSize in
+            MascotRenderer(mood: mood, t: t, poked: poked,
+                           look: tracksPointer && mood == .idle ? Self.pointerLook() : .zero)
+                .draw(in: &canvas, size: canvasSize)
+        }
+        .drawingGroup()
+    }
+
+    /// Direção do cursor em relação ao topo central da tela da notch (onde o mascote fica).
+    @MainActor private static func pointerLook() -> CGVector {
+        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
+        guard let frame = screen?.frame else { return .zero }
+        let mouse = NSEvent.mouseLocation
+        let dx = mouse.x - frame.midX
+        let dy = (frame.maxY - 140) - mouse.y
+        let length = max(1, hypot(dx, dy))
+        let strength = min(1, length / 300)
+        return CGVector(dx: dx / length * strength, dy: dy / length * strength)
+    }
+
+    static func accessibilityLabel(_ mood: MascotMood) -> String {
+        switch mood {
+        case .idle: "Mascote aguardando"
+        case .thinking: "Mascote pensando"
+        case .typing: "Mascote trabalhando"
+        case .juggling(let count): "Mascote com \(count) subagentes"
+        case .compacting: "Mascote compactando"
+        case .attention: "Mascote pedindo atenção"
+        case .error: "Mascote com erro"
+        case .happy: "Mascote comemorando"
+        case .sleeping: "Mascote dormindo"
+        }
+    }
+}
+
+/// Agenda só o início e o fim de cada piscada (o desenho pisca quando `t mod 4,2 > 4,05`).
+private struct BlinkSchedule: TimelineSchedule {
+    static let period = 4.2
+    static let closesAt = 4.05
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        var reference = startDate.timeIntervalSinceReferenceDate
+        var first = true
+        return AnyIterator {
+            if first { first = false; return startDate }
+            let cycle = (reference / Self.period).rounded(.down) * Self.period
+            let candidates = [cycle + Self.closesAt + 0.01, cycle + Self.period + 0.01, cycle + Self.period + Self.closesAt + 0.01]
+            guard let next = candidates.first(where: { $0 > reference + 0.001 }) else { return nil }
+            reference = next
+            return Date(timeIntervalSinceReferenceDate: next)
+        }
+    }
+}
+
+/// Desenha um quadro do mascote num espaço de 100 × 100.
+private struct MascotRenderer {
+    let mood: MascotMood
+    let t: Double
+    let poked: Bool
+    let look: CGVector
+
+    private var bodyColor: Color {
+        mood == .error ? Color(red: 0.62, green: 0.66, blue: 0.74) : Color(white: 0.97)
+    }
+
+    func draw(in canvas: inout GraphicsContext, size: CGSize) {
+        let unit = min(size.width, size.height) / 100
+        canvas.translateBy(x: (size.width - 100 * unit) / 2, y: (size.height - 100 * unit) / 2)
+        canvas.scaleBy(x: unit, y: unit)
+
+        drawBehind(&canvas)
+
+        var body = canvas
+        let offset = bodyOffset
+        let squash = bodySquash
+        body.translateBy(x: 50 + offset.width, y: 62 + offset.height)
+        body.scaleBy(x: squash.width, y: squash.height)
+        body.translateBy(x: -50, y: -62)
+        drawCloud(&body)
+        drawFace(&body)
+
+        drawFront(&canvas)
+    }
+
+    // MARK: Movimento do corpo
+
+    private var bodyOffset: CGSize {
+        if poked { return CGSize(width: 0, height: 3) }
+        switch mood {
+        case .idle: return CGSize(width: 0, height: sin(t * 2) * 1.6)
+        case .sleeping: return CGSize(width: 0, height: sin(t * 0.9) * 1.4 + 2)
+        case .thinking: return CGSize(width: 0, height: sin(t * 1.6) * 1.2)
+        case .typing: return CGSize(width: 0, height: abs(sin(t * 12)) * -1.6)
+        case .juggling: return CGSize(width: sin(t * 3) * 1.5, height: sin(t * 6) * 1)
+        case .compacting: return .zero
+        case .attention: return CGSize(width: sin(t * 28) * (fmod(t, 1.6) < 0.45 ? 1.6 : 0), height: 0)
+        case .error: return CGSize(width: 0, height: 2)
+        case .happy: return CGSize(width: 0, height: -abs(sin(t * 4.5)) * 7)
+        }
+    }
+
+    private var bodySquash: CGSize {
+        if poked { return CGSize(width: 1.12, height: 0.86) }
+        switch mood {
+        case .compacting:
+            let s = (sin(t * 3.2) + 1) / 2
+            return CGSize(width: 1 - 0.12 * s, height: 1 + 0.06 * s)
+        case .happy:
+            let landing = max(0, 1 - abs(sin(t * 4.5)) * 6)
+            return CGSize(width: 1 + 0.05 * landing, height: 1 - 0.05 * landing)
+        case .sleeping:
+            let breath = (sin(t * 0.9) + 1) / 2
+            return CGSize(width: 1 + 0.02 * breath, height: 1 - 0.02 * breath)
+        default: return CGSize(width: 1, height: 1)
+        }
+    }
+
+    // MARK: Corpo e rosto
+
+    private func drawCloud(_ c: inout GraphicsContext) {
+        var shape = Path()
+        shape.addEllipse(in: CGRect(x: 12, y: 40, width: 40, height: 40))
+        shape.addEllipse(in: CGRect(x: 26, y: 22, width: 50, height: 50))
+        shape.addEllipse(in: CGRect(x: 52, y: 38, width: 38, height: 38))
+        shape.addRoundedRect(in: CGRect(x: 12, y: 52, width: 78, height: 30), cornerSize: CGSize(width: 15, height: 15))
+        c.fill(shape, with: .color(bodyColor))
+        // Sombra suave na base, no tom menta do Nimbo.
+        var base = Path()
+        base.addRoundedRect(in: CGRect(x: 18, y: 76, width: 66, height: 6), cornerSize: CGSize(width: 3, height: 3))
+        c.fill(base, with: .color(Palette.mint.opacity(mood == .error ? 0.15 : 0.35)))
+    }
+
+    private func drawFace(_ c: inout GraphicsContext) {
+        let left = CGPoint(x: 40 + look.dx * 3, y: 57 + look.dy * 2.5)
+        let right = CGPoint(x: 62 + look.dx * 3, y: 57 + look.dy * 2.5)
+        let ink = Color(white: 0.08)
+
+        // Bochechas
+        for x in [29.0, 73.0] {
+            c.fill(Path(ellipseIn: CGRect(x: x - 4, y: 63, width: 8, height: 5)),
+                   with: .color(Palette.mint.opacity(mood == .error ? 0.2 : 0.55)))
+        }
+
+        if poked || mood == .compacting {
+            squint(&c, at: left, ink: ink, flipped: false)
+            squint(&c, at: right, ink: ink, flipped: true)
+        } else {
+            switch mood {
+            case .sleeping:
+                closedEye(&c, at: left, ink: ink)
+                closedEye(&c, at: right, ink: ink)
+            case .happy:
+                happyEye(&c, at: left, ink: ink)
+                happyEye(&c, at: right, ink: ink)
+            case .error:
+                crossEye(&c, at: left, ink: ink)
+                crossEye(&c, at: right, ink: ink)
+            case .attention:
+                roundEye(&c, at: left, radius: 5.2, ink: ink, shine: true)
+                roundEye(&c, at: right, radius: 5.2, ink: ink, shine: true)
+            case .thinking:
+                roundEye(&c, at: CGPoint(x: left.x + 1.5, y: left.y - 2.5), radius: 4, ink: ink, shine: true)
+                roundEye(&c, at: CGPoint(x: right.x + 1.5, y: right.y - 2.5), radius: 4, ink: ink, shine: true)
+            case .typing:
+                focusedEye(&c, at: CGPoint(x: left.x, y: left.y + 1.5), ink: ink)
+                focusedEye(&c, at: CGPoint(x: right.x, y: right.y + 1.5), ink: ink)
+            default:
+                let blink = fmod(t, 4.2) > 4.05
+                if blink {
+                    closedEye(&c, at: left, ink: ink)
+                    closedEye(&c, at: right, ink: ink)
+                } else {
+                    roundEye(&c, at: left, radius: 4.2, ink: ink, shine: true)
+                    roundEye(&c, at: right, radius: 4.2, ink: ink, shine: true)
+                }
+            }
+        }
+        drawMouth(&c, ink: ink)
+    }
+
+    private func drawMouth(_ c: inout GraphicsContext, ink: Color) {
+        var mouth = Path()
+        switch mood {
+        case .happy:
+            mouth.move(to: CGPoint(x: 45, y: 65))
+            mouth.addQuadCurve(to: CGPoint(x: 57, y: 65), control: CGPoint(x: 51, y: 73))
+            mouth.closeSubpath()
+            c.fill(mouth, with: .color(ink))
+            return
+        case .attention:
+            c.fill(Path(ellipseIn: CGRect(x: 48.5, y: 64, width: 5, height: 5.5)), with: .color(ink))
+            return
+        case .error:
+            mouth.move(to: CGPoint(x: 46, y: 69))
+            mouth.addQuadCurve(to: CGPoint(x: 56, y: 69), control: CGPoint(x: 51, y: 64))
+        case .sleeping:
+            c.fill(Path(ellipseIn: CGRect(x: 49, y: 65, width: 4, height: 3)), with: .color(ink.opacity(0.7)))
+            return
+        case .typing, .compacting:
+            mouth.move(to: CGPoint(x: 48, y: 67))
+            mouth.addLine(to: CGPoint(x: 54, y: 67))
+        default:
+            mouth.move(to: CGPoint(x: 47, y: 65.5))
+            mouth.addQuadCurve(to: CGPoint(x: 55, y: 65.5), control: CGPoint(x: 51, y: 69.5))
+        }
+        c.stroke(mouth, with: .color(ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+    }
+
+    private func roundEye(_ c: inout GraphicsContext, at p: CGPoint, radius r: CGFloat, ink: Color, shine: Bool) {
+        c.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(ink))
+        if shine {
+            c.fill(Path(ellipseIn: CGRect(x: p.x - r * 0.15, y: p.y - r * 0.75, width: r * 0.6, height: r * 0.6)),
+                   with: .color(.white))
+        }
+    }
+
+    private func closedEye(_ c: inout GraphicsContext, at p: CGPoint, ink: Color) {
+        var path = Path()
+        path.move(to: CGPoint(x: p.x - 4, y: p.y))
+        path.addQuadCurve(to: CGPoint(x: p.x + 4, y: p.y), control: CGPoint(x: p.x, y: p.y + 3.5))
+        c.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+    }
+
+    private func happyEye(_ c: inout GraphicsContext, at p: CGPoint, ink: Color) {
+        var path = Path()
+        path.move(to: CGPoint(x: p.x - 4, y: p.y + 1.5))
+        path.addQuadCurve(to: CGPoint(x: p.x + 4, y: p.y + 1.5), control: CGPoint(x: p.x, y: p.y - 5))
+        c.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+    }
+
+    private func focusedEye(_ c: inout GraphicsContext, at p: CGPoint, ink: Color) {
+        c.fill(Path(roundedRect: CGRect(x: p.x - 4, y: p.y - 1.8, width: 8, height: 3.6), cornerRadius: 1.8), with: .color(ink))
+    }
+
+    private func squint(_ c: inout GraphicsContext, at p: CGPoint, ink: Color, flipped: Bool) {
+        var path = Path()
+        let d: CGFloat = flipped ? -1 : 1
+        path.move(to: CGPoint(x: p.x - 3.5 * d, y: p.y - 3))
+        path.addLine(to: CGPoint(x: p.x + 3 * d, y: p.y))
+        path.addLine(to: CGPoint(x: p.x - 3.5 * d, y: p.y + 3))
+        c.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+    }
+
+    private func crossEye(_ c: inout GraphicsContext, at p: CGPoint, ink: Color) {
+        var path = Path()
+        path.move(to: CGPoint(x: p.x - 3, y: p.y - 3)); path.addLine(to: CGPoint(x: p.x + 3, y: p.y + 3))
+        path.move(to: CGPoint(x: p.x + 3, y: p.y - 3)); path.addLine(to: CGPoint(x: p.x - 3, y: p.y + 3))
+        c.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+    }
+
+    // MARK: Efeitos ao redor
+
+    private func drawBehind(_ c: inout GraphicsContext) {
+        if case .juggling(let count) = mood { drawSatellites(&c, count: count, front: false) }
+    }
+
+    private func drawFront(_ c: inout GraphicsContext) {
+        switch mood {
+        case .thinking: drawThoughtDots(&c)
+        case .typing: drawKeys(&c)
+        case .juggling(let count): drawSatellites(&c, count: count, front: true)
+        case .attention: drawExclamation(&c)
+        case .error: drawRain(&c)
+        case .happy: drawSparkles(&c)
+        case .sleeping: drawZs(&c)
+        case .compacting: drawCompactArrows(&c)
+        case .idle: break
+        }
+    }
+
+    private func drawThoughtDots(_ c: inout GraphicsContext) {
+        for i in 0..<3 {
+            let phase = (sin(t * 4 - Double(i) * 0.9) + 1) / 2
+            let r = 2.4 + Double(i) * 0.9
+            let point = CGPoint(x: 70 + Double(i) * 9, y: 20 - Double(i) * 6 - phase * 2)
+            c.fill(Path(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2)),
+                   with: .color(Palette.mint.opacity(0.35 + 0.65 * phase)))
+        }
+    }
+
+    private func drawKeys(_ c: inout GraphicsContext) {
+        for i in 0..<4 {
+            let pressed = Int(t * 9 + Double(i) * 1.7) % 4 == 0
+            let rect = CGRect(x: 26 + Double(i) * 13, y: pressed ? 89 : 87, width: 10, height: pressed ? 3 : 5)
+            c.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(Palette.mint.opacity(pressed ? 1 : 0.45)))
+        }
+    }
+
+    private func drawSatellites(_ c: inout GraphicsContext, count: Int, front: Bool) {
+        let shown = min(max(count, 1), 3)
+        for i in 0..<shown {
+            let angle = t * 2.4 + Double(i) * (2 * .pi / Double(shown))
+            let depth = sin(angle)
+            guard (depth >= 0) == front else { continue }
+            let center = CGPoint(x: 50 + cos(angle) * 44, y: 50 + depth * 10 - 6)
+            let scale = 0.8 + 0.25 * depth
+            var mini = Path()
+            mini.addEllipse(in: CGRect(x: center.x - 7 * scale, y: center.y - 4 * scale, width: 9 * scale, height: 9 * scale))
+            mini.addEllipse(in: CGRect(x: center.x - 3 * scale, y: center.y - 7 * scale, width: 10 * scale, height: 10 * scale))
+            mini.addRoundedRect(in: CGRect(x: center.x - 7 * scale, y: center.y, width: 14 * scale, height: 5 * scale),
+                                cornerSize: CGSize(width: 2.5 * scale, height: 2.5 * scale))
+            c.fill(mini, with: .color(Palette.mint.opacity(front ? 0.95 : 0.55)))
+        }
+        if count > 3, front {
+            c.draw(Text("\(count)").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Palette.mint),
+                   at: CGPoint(x: 90, y: 14))
+        }
+    }
+
+    private func drawExclamation(_ c: inout GraphicsContext) {
+        let hop = -abs(sin(t * 6)) * 4
+        let orange = Color(red: 1, green: 0.66, blue: 0.3)
+        c.fill(Path(roundedRect: CGRect(x: 47.5, y: 2 + hop, width: 7, height: 15), cornerRadius: 3.5), with: .color(orange))
+        c.fill(Path(ellipseIn: CGRect(x: 47.5, y: 19.5 + hop, width: 7, height: 7)), with: .color(orange))
+    }
+
+    private func drawRain(_ c: inout GraphicsContext) {
+        for i in 0..<3 {
+            let fall = fmod(t * 1.3 + Double(i) * 0.33, 1)
+            let x = 32 + Double(i) * 18
+            let y = 84 + fall * 14
+            var drop = Path()
+            drop.move(to: CGPoint(x: x, y: y - 4))
+            drop.addQuadCurve(to: CGPoint(x: x, y: y + 2.5), control: CGPoint(x: x + 3.5, y: y + 2.5))
+            drop.addQuadCurve(to: CGPoint(x: x, y: y - 4), control: CGPoint(x: x - 3.5, y: y + 2.5))
+            c.fill(drop, with: .color(Color(red: 0.55, green: 0.72, blue: 1).opacity(1 - fall)))
+        }
+    }
+
+    private func drawSparkles(_ c: inout GraphicsContext) {
+        for i in 0..<4 {
+            let angle = t * 1.2 + Double(i) * .pi / 2
+            let pulse = (sin(t * 5 + Double(i)) + 1) / 2
+            let center = CGPoint(x: 50 + cos(angle) * 42, y: 46 + sin(angle) * 30)
+            let r = 2.5 + pulse * 2.5
+            var star = Path()
+            star.move(to: CGPoint(x: center.x, y: center.y - r))
+            star.addQuadCurve(to: CGPoint(x: center.x + r, y: center.y), control: center)
+            star.addQuadCurve(to: CGPoint(x: center.x, y: center.y + r), control: center)
+            star.addQuadCurve(to: CGPoint(x: center.x - r, y: center.y), control: center)
+            star.addQuadCurve(to: CGPoint(x: center.x, y: center.y - r), control: center)
+            c.fill(star, with: .color(Palette.mint.opacity(0.5 + 0.5 * pulse)))
+        }
+    }
+
+    private func drawZs(_ c: inout GraphicsContext) {
+        for i in 0..<3 {
+            let rise = fmod(t * 0.35 + Double(i) / 3, 1)
+            let point = CGPoint(x: 76 + rise * 14 + Double(i) * 2, y: 28 - rise * 24)
+            c.draw(Text("z").font(.system(size: 9 + rise * 7, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Palette.mint.opacity(t == 0 ? 0.8 : 1 - rise)),
+                   at: point)
+            if t == 0 { break }
+        }
+    }
+
+    private func drawCompactArrows(_ c: inout GraphicsContext) {
+        let s = (sin(t * 3.2) + 1) / 2 * 3
+        for (x, d) in [(6.0 + s, 1.0), (94.0 - s, -1.0)] {
+            var arrow = Path()
+            arrow.move(to: CGPoint(x: x, y: 52))
+            arrow.addLine(to: CGPoint(x: x + 5 * d, y: 57))
+            arrow.addLine(to: CGPoint(x: x, y: 62))
+            c.stroke(arrow, with: .color(Palette.mint), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// Hospeda o mascote numa árvore SwiftUI separada. Assim cada quadro da animação
+/// redesenha só o mascote, sem refazer o layout do painel inteiro da notch.
+struct IsolatedMascot: NSViewRepresentable {
+    var mood: MascotMood
+    var size: CGFloat
+    var animated: Bool
+    var poked = false
+    var tracksPointer = false
+    var frameRate: Double = 30
+
+    private var mascot: MascotView {
+        MascotView(mood: mood, size: size, animated: animated, poked: poked,
+                   tracksPointer: tracksPointer, frameRate: frameRate)
+    }
+
+    func makeNSView(context: Context) -> NSHostingView<MascotView> {
+        let view = NSHostingView(rootView: mascot)
+        view.sizingOptions = []
+        return view
+    }
+
+    func updateNSView(_ view: NSHostingView<MascotView>, context: Context) {
+        let next = mascot
+        let current = view.rootView
+        guard current.mood != next.mood || current.size != next.size || current.animated != next.animated
+            || current.poked != next.poked || current.tracksPointer != next.tracksPointer
+            || current.frameRate != next.frameRate else { return }
+        view.rootView = next
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<MascotView>, context: Context) -> CGSize? {
+        CGSize(width: size, height: size)
+    }
+}

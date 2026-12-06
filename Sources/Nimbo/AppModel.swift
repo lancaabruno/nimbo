@@ -4,9 +4,11 @@ import NimboCore
 import NimboMixer
 
 enum NotchTab: String, CaseIterable {
-    case focus = "Foco", weather = "Clima", music = "Música", volume = "Volume", files = "Arquivos", notes = "Notas"
+    case focus = "Foco", weather = "Clima", music = "Música", volume = "Volume", agents = "Agentes"
+    case files = "Arquivos", notes = "Notas"
     var symbol: String {
         switch self {
+        case .agents: "sparkles"
         case .focus: "circle.dotted"
         case .weather: "cloud.sun"
         case .music: "music.note"
@@ -26,8 +28,9 @@ final class AppModel {
     let music = MusicService()
     let mixer = MixerModel()
     let appearance = AppearanceSettings()
+    let preferences = NimboPreferences()
+    let agents = AgentMonitor()
     var tab: NotchTab = .focus
-    var showsAppearance = false
     var isExpanded = false
     private(set) var isFullscreen = false
     var isAnimating = false
@@ -47,9 +50,34 @@ final class AppModel {
         didSet { UserDefaults.standard.set(note, forKey: "notes.text") }
     }
     @ObservationIgnored var expansionChanged: (() -> Void)?
+    /// Abre a janela de Ajustes numa seção.
+    @ObservationIgnored var openSettings: ((SettingsSection) -> Void)?
     @ObservationIgnored private var collapseTask: Task<Void, Never>?
 
-    init() { note = UserDefaults.standard.string(forKey: "notes.text") ?? "" }
+    init() {
+        note = UserDefaults.standard.string(forKey: "notes.text") ?? ""
+        if let start = NotchTab(rawValue: preferences.startTab), visibleTabs.contains(start) { tab = start }
+        else { tab = visibleTabs.first ?? .focus }
+        agents.onAttention = { [weak self] in self?.showAgents() }
+    }
+
+    /// Abas na ordem, sem as que o usuário escondeu (sempre ao menos uma).
+    var visibleTabs: [NotchTab] {
+        let visible = NotchTab.allCases.filter { !preferences.hiddenTabs.contains($0.rawValue) }
+        return visible.isEmpty ? [.focus] : visible
+    }
+
+    /// Se a aba atual foi escondida, vai para a primeira visível.
+    func ensureVisibleTab() {
+        if !visibleTabs.contains(tab) { tab = visibleTabs.first ?? .focus }
+    }
+
+    /// Um agente pede atenção: abre a notch na aba Agentes (se ela estiver visível).
+    func showAgents() {
+        guard !isFullscreen, visibleTabs.contains(.agents) else { return }
+        tab = .agents
+        expand()
+    }
 
     func expand() {
         collapseTask?.cancel()
@@ -74,9 +102,13 @@ final class AppModel {
 
     func hover(_ inside: Bool) {
         collapseTask?.cancel()
-        if inside { expand(); return }
+        if inside {
+            if preferences.hoverToExpand || isFullscreen { expand() }
+            return
+        }
+        let delay = preferences.collapseDelay
         collapseTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
             guard !Task.isCancelled else { return }
             self?.collapse()
         }
@@ -91,5 +123,6 @@ final class AppModel {
         weather.stop()
         music.stop()
         mixer.tearDownAllTaps()
+        agents.stop()
     }
 }

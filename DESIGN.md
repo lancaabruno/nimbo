@@ -8,7 +8,7 @@ O app é uma ferramenta de consulta e ação rápida no topo da tela. O acabamen
 - Texto branco, secundário em branco a 65%, acento menta RGB 0.65/0.94/0.77.
 - Fonte do sistema arredondada; números de tempo, temperatura e percentuais com dígitos tabulares.
 - Painel padrão de 480 × 320 pt. Em Aparência, largura ajustável de 400 a 720 pt e altura de 280 a 520 pt, limitadas à tela disponível. A notch retraída preserva as medidas da câmera.
-- Abas Foco, Clima, Música, Volume, Arquivos e Notas. Em larguras menores, mostrar os títulos sem ícones; adaptar o foco e o clima e permitir rolagem quando a altura não comportar o conteúdo. Aparência permanece no rodapé e no menu.
+- Abas Foco, Clima, Música, Volume, Agentes, Arquivos e Notas; cada uma pode ser escondida em Ajustes (sempre fica ao menos uma). Em larguras menores, mostrar os títulos sem ícones; adaptar o foco e o clima e permitir rolagem quando a altura não comportar o conteúdo. Todas as opções ficam na janela de Ajustes (engrenagem no rodapé, menu da barra ou ⌘,).
 - Preservar estados reais: carregando, sem rede, cache desatualizado, player fechado, player não autorizado e nenhuma faixa. Não fabricar conteúdo para preencher a UI.
 
 ## Movimento
@@ -32,3 +32,10 @@ O app é uma ferramenta de consulta e ação rápida no topo da tela. O acabamen
 - Clima de Campinas/SP pelo Open-Meteo, com cache local, atualização a cada 20 minutos e crédito visível.
 - Música via Apple Events públicos de Apple Music e Spotify. Pedir acesso somente ao conectar; não abrir players nem iniciar reprodução em segundo plano.
 - Volume por app via Core Audio Process Taps. Interceptar só apps alterados; em 100% o app toca direto. Pedir a permissão Gravação de Áudio do Sistema ao primeiro ajuste ou pelo aviso da aba. Medidor de pico só com a aba visível. Nunca interceptar apps com o microfone aberto.
+- Agentes pelos hooks oficiais do Claude Code e do Codex, num servidor só em 127.0.0.1. Alterar as configurações dos agentes apenas quando o usuário clicar em Conectar, com cópia de segurança e sem tocar em hooks de terceiros. Pedidos de permissão sem resposta voltam ao terminal antes do tempo limite do hook.
+
+## Mascote
+
+- Personagem original: uma nuvem pequena, branca, com bochechas e sombra menta. Desenhado em código (Canvas), sem imagens.
+- Estados: aguardando (respira e pisca), pensando (bolhas menta), trabalhando (teclas), subagentes (nuvenzinhas em órbita), compactando (aperta e solta), atenção (exclamação laranja), erro (chuva), concluído (pulos e brilhos), dormindo (zzz). Clique cutuca.
+- O mascote fica sempre na notch, inclusive recolhida, no lugar do ícone. Na notch: 20 Hz nos estados ativos, 3 Hz dormindo e, aguardando, só os quadros da piscada. Na aba Agentes, 30 Hz. O mascote é hospedado numa árvore SwiftUI própria para que cada quadro não refaça o layout do painel inteiro. "Animar o mascote na notch" ou Reduzir Movimento o deixam parado.
