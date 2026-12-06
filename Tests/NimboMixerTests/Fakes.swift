@@ -110,6 +110,8 @@ final class FakeAppSource: AudioAppSource {
     var onChange: (([AudioApp]) -> Void)?
     private(set) var started = false
     func start() { started = true }
+    private(set) var pollInterval: TimeInterval?
+    func setPollInterval(_ seconds: TimeInterval?) { pollInterval = seconds }
     func send(_ apps: [AudioApp]) { onChange?(apps) }
 }
 

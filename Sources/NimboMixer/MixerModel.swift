@@ -61,7 +61,9 @@ public final class MixerModel: ObservableObject {
 
     private let env: MixerEnvironment
     private var outputMonitor: OutputDeviceControlling { env.output }
-    private(set) var taps: [String: AudioTapping] = [:]
+    private(set) var taps: [String: AudioTapping] = [:] {
+        didSet { if oldValue.isEmpty != taps.isEmpty { updatePolling() } }
+    }
     static let defaultsKey = "mixer.appSettings"
     static let pinnedKey = "mixer.pinnedApps"
     static let hiddenKey = "mixer.hiddenApps"
@@ -245,6 +247,18 @@ public final class MixerModel: ObservableObject {
         } else {
             stopMeter()
         }
+        updatePolling()
+    }
+
+    /// Aba aberta: 1 s. Fechada: só com algum app passando pelo mixer, para notar uma chamada
+    /// (microfone aberto) a tempo. Sem nada ajustado, nada fica rodando.
+    static let visiblePollInterval: TimeInterval = 1
+    static let backgroundPollInterval: TimeInterval = 3
+
+    private func updatePolling() {
+        let interval: TimeInterval? = isPanelVisible ? Self.visiblePollInterval
+            : taps.isEmpty ? nil : Self.backgroundPollInterval
+        env.appSource.setPollInterval(interval)
     }
 
     // MARK: - Permissão

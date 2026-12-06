@@ -167,14 +167,15 @@ struct NotchView: View {
     }
 
     /// O mascote ocupa o lugar do ícone e fica visível mesmo com a notch recolhida.
-    /// Em repouso anima num ritmo mais leve; com agentes ativos, no ritmo normal.
+    /// O ciclo de cada humor é desenhado uma vez e tocado pelo Core Animation (ver NotchMascot).
     @ViewBuilder private var headerIcon: some View {
         let agents = model.agents
         if agents.preferences.isEnabled, agents.preferences.mascotInNotch {
-            IsolatedMascot(mood: agents.mood, size: 22,
-                       animated: agents.preferences.animateInNotch && !reduceMotion,
-                       poked: agents.isPoked,
-                       frameRate: agents.mood.isLively ? 20 : 3)
+            // Parado quando ninguém pode ver: notch escondida (tela cheia) ou tela apagada.
+            NotchMascot(mood: agents.mood, size: 22,
+                        animated: agents.preferences.animateInNotch && !reduceMotion
+                            && model.visibility > 0.01 && !model.displaysAsleep,
+                        poked: agents.isPoked)
                 .frame(width: 22, height: 22)
         } else {
             Image(systemName: model.focus.isRunning ? "circle.dotted.circle.fill" : "cloud.fill")

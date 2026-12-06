@@ -436,3 +436,150 @@ struct IsolatedMascot: NSViewRepresentable {
         CGSize(width: size, height: size)
     }
 }
+
+// MARK: - Mascote da notch, animado pelo Core Animation
+
+/// Mascote pequeno da notch, visível o tempo todo. Em vez de redesenhar cada quadro no app
+/// (SwiftUI + layout da janela a cada quadro), desenha uma vez um ciclo de quadros por humor e
+/// entrega ao Core Animation, que toca o ciclo no servidor de renderização: o app fica parado.
+struct NotchMascot: NSViewRepresentable {
+    var mood: MascotMood
+    var size: CGFloat
+    var animated: Bool
+    var poked = false
+
+    func makeNSView(context: Context) -> MascotLayerView { MascotLayerView() }
+
+    func updateNSView(_ view: MascotLayerView, context: Context) {
+        view.update(MascotLayerView.State(mood: mood, size: size, animated: animated, poked: poked))
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: MascotLayerView, context: Context) -> CGSize? {
+        CGSize(width: size, height: size)
+    }
+}
+
+@MainActor
+final class MascotLayerView: NSView {
+    struct State: Equatable {
+        var mood: MascotMood
+        var size: CGFloat
+        var animated: Bool
+        var poked: Bool
+    }
+
+    private var state: State?
+    private var scale: CGFloat = 2
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.contentsGravity = .resizeAspect
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) não é usado") }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        let next = window?.backingScaleFactor ?? 2
+        guard next != scale else { return }
+        scale = next
+        let current = state
+        state = nil
+        if let current { update(current) }
+    }
+
+    func update(_ next: State) {
+        guard next != state, let layer else { return }
+        state = next
+        setAccessibilityLabel(MascotView.accessibilityLabel(next.mood))
+        layer.contentsScale = scale
+        layer.removeAnimation(forKey: "loop")
+        if !next.animated || next.poked {
+            layer.contents = MascotFrames.image(mood: next.mood, t: 0, poked: next.poked, size: next.size, scale: scale)
+            return
+        }
+        let loop = MascotFrames.loop(mood: next.mood, size: next.size, scale: scale)
+        layer.contents = loop.frames.first
+        let animation = CAKeyframeAnimation(keyPath: "contents")
+        animation.values = loop.frames
+        animation.keyTimes = loop.keyTimes.map { NSNumber(value: $0) }
+        animation.calculationMode = .discrete
+        animation.duration = loop.duration
+        animation.repeatCount = .infinity
+        animation.isRemovedOnCompletion = false
+        layer.add(animation, forKey: "loop")
+    }
+}
+
+/// Quadros pré-desenhados do mascote, guardados por humor.
+@MainActor
+enum MascotFrames {
+    private struct Key: Hashable {
+        let mood: MascotMood
+        let size: CGFloat
+        let scale: CGFloat
+    }
+    struct Loop {
+        let frames: [CGImage]
+        /// Início de cada quadro (0…1) e o fim do ciclo: `frames.count + 1` valores.
+        let keyTimes: [Double]
+        let duration: Double
+    }
+    private static var cache: [Key: Loop] = [:]
+
+    /// Quadros por segundo de cada humor: o suficiente para o movimento ler bem a 22 pt.
+    static func framesPerSecond(_ mood: MascotMood) -> Double {
+        switch mood {
+        case .sleeping: 4
+        default: 12
+        }
+    }
+
+    /// Duração de um ciclo, escolhida para os movimentos principais fecharem a volta
+    /// (o que sobra de diferença na emenda some no tamanho da notch).
+    static func loopDuration(_ mood: MascotMood) -> Double {
+        switch mood {
+        case .idle: 4.2                      // piscada
+        case .sleeping: 2 * .pi / 0.9        // respiração
+        case .thinking: 2.5 * .pi            // corpo (1,6) e bolhas (4)
+        case .typing: 4 * .pi / 3            // pulinho |sen 12t|
+        case .juggling: 2 * .pi / 1.2        // órbita (2,4)
+        case .compacting: 2 * .pi / 1.6      // aperta e solta (3,2)
+        case .attention: 1.6                 // tremida
+        case .error: 4 / 1.3                 // chuva
+        case .happy: 2 * .pi / 1.2           // brilhos
+        }
+    }
+
+    static func loop(mood: MascotMood, size: CGFloat, scale: CGFloat) -> Loop {
+        let key = Key(mood: mood, size: size, scale: scale)
+        if let loop = cache[key] { return loop }
+        let duration = loopDuration(mood)
+        let times: [Double]
+        if mood == .idle {
+            // Aguardando, a respiração some a 22 pt: só a piscada troca o quadro.
+            times = [0, 4.1]
+        } else {
+            let fps = framesPerSecond(mood)
+            times = (0..<max(1, Int((duration * fps).rounded()))).map { Double($0) / fps }
+        }
+        let frames = times.compactMap { image(mood: mood, t: $0, poked: false, size: size, scale: scale) }
+        let starts = mood == .idle ? [0, 4.05 / duration] : times.map { $0 / duration }
+        let loop = Loop(frames: frames, keyTimes: starts + [1], duration: duration)
+        if cache.count > 24 { cache.removeAll() }
+        cache[key] = loop
+        return loop
+    }
+
+    static func image(mood: MascotMood, t: Double, poked: Bool, size: CGFloat, scale: CGFloat) -> CGImage? {
+        let renderer = ImageRenderer(content: Canvas { canvas, canvasSize in
+            MascotRenderer(mood: mood, t: t, poked: poked, look: .zero).draw(in: &canvas, size: canvasSize)
+        }.frame(width: size, height: size))
+        renderer.scale = scale
+        renderer.isOpaque = false
+        return renderer.cgImage
+    }
+}

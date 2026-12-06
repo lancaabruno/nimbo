@@ -689,3 +689,32 @@ struct PersistenceTests {
         #expect(h.model.settings["com.closed.app"] == AppSetting(volume: 0.2))
     }
 }
+
+@MainActor
+@Suite("MixerModel: consumo de bateria")
+struct PollingTests {
+    @Test("Sem aba aberta e sem app ajustado, nada fica checando o áudio")
+    func idleDoesNotPoll() {
+        let h = Harness()
+        h.source.send([app("com.spotify.client", "Spotify", playing: true)])
+        #expect(h.source.pollInterval == nil)
+    }
+
+    @Test("Aba aberta checa a cada segundo; ao fechar, para")
+    func visiblePolls() {
+        let h = Harness()
+        h.model.setPanelVisible(true)
+        #expect(h.source.pollInterval == MixerModel.visiblePollInterval)
+        h.model.setPanelVisible(false)
+        #expect(h.source.pollInterval == nil)
+    }
+
+    @Test("App passando pelo mixer mantém uma checagem leve para notar chamadas")
+    func tappedAppPollsInBackground() {
+        let h = Harness(savedSettings: ["com.spotify.client": AppSetting(volume: 0.5)])
+        h.source.send([app("com.spotify.client", "Spotify", playing: true)])
+        #expect(h.source.pollInterval == MixerModel.backgroundPollInterval)
+        h.source.send([])
+        #expect(h.source.pollInterval == nil)
+    }
+}

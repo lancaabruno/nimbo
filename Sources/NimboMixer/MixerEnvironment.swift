@@ -34,6 +34,9 @@ protocol OutputDeviceControlling: AnyObject {
 protocol AudioAppSource: AnyObject {
     var onChange: (([AudioApp]) -> Void)? { get set }
     func start()
+    /// Intervalo da checagem de "está tocando / usando o microfone"; `nil` desliga
+    /// (mudanças na lista de processos continuam chegando pelo listener do Core Audio).
+    func setPollInterval(_ seconds: TimeInterval?)
 }
 
 /// Agenda trabalho para depois (o atraso antes de desfazer um tap em 100%).
