@@ -88,6 +88,14 @@ final class MusicService {
 
     init() {
         player = MusicPlayer(rawValue: UserDefaults.standard.string(forKey: "music.player") ?? "") ?? .appleMusic
+    }
+
+    /// Só consulta o player com a aba Música aberta: cada consulta é um Apple Event
+    /// que acorda o Music ou o Spotify.
+    func setVisible(_ visible: Bool) {
+        refreshTask?.cancel()
+        refreshTask = nil
+        guard visible else { return }
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()

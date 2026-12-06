@@ -156,6 +156,8 @@ struct MusicView: View {
             }
             if let message = music.message { Text(message).font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
         }
+        .onAppear { music.setVisible(true) }
+        .onDisappear { music.setVisible(false) }
     }
 
     private func playbackButton(_ command: PlaybackCommand, symbol: String, label: String, primary: Bool = false) -> some View {

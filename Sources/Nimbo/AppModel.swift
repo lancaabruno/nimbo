@@ -82,12 +82,21 @@ final class AppModel {
     @ObservationIgnored var openSettings: ((SettingsSection) -> Void)?
     @ObservationIgnored private var collapseTask: Task<Void, Never>?
     @ObservationIgnored private var isHovering = false
+    /// Telas apagadas (repouso da tela ou tampa fechada): nada de animação.
+    private(set) var displaysAsleep = false
+    @ObservationIgnored private var sleepTokens: [NSObjectProtocol] = []
 
     init() {
         note = UserDefaults.standard.string(forKey: "notes.text") ?? ""
         if let start = NotchTab(rawValue: preferences.startTab), visibleTabs.contains(start) { tab = start }
         else { tab = visibleTabs.first ?? .focus }
         agents.onAttention = { [weak self] in self?.showAgents() }
+        let center = NSWorkspace.shared.notificationCenter
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            sleepTokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.displaysAsleep = asleep }
+            })
+        }
         // Decisão respondida (aqui ou no terminal): fecha como se o ponteiro tivesse saído.
         agents.onDecisionsCleared = { [weak self] in
             guard let self else { return }

@@ -78,10 +78,11 @@ final class FullscreenMonitor {
     func resume() {
         isActive = true
         timer?.invalidate()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        // Rede de segurança: as notificações de espaço, app e apresentação já pegam quase tudo.
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
-        timer.tolerance = 0.2
+        timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         refreshAndSettle()

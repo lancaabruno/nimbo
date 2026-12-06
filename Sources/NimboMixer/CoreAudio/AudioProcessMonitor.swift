@@ -62,18 +62,32 @@ final class AudioProcessMonitor {
         listenerBlock = block
         var address = AudioObjectPropertyAddress(kAudioHardwarePropertyProcessObjectList)
         AudioObjectAddPropertyListenerBlock(.system, &address, queue, block)
+        queue.async { [weak self] in self?.refresh() }
+    }
 
-        // "Está tocando" muda sem alterar a lista; um polling leve resolve.
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: .seconds(1))
-        timer.setEventHandler { [weak self] in self?.refresh() }
-        timer.resume()
-        self.timer = timer
+    /// "Está tocando" e "microfone aberto" mudam sem alterar a lista: um polling resolve,
+    /// mas só quando alguém precisa (aba Volume aberta ou um app sendo ajustado).
+    func setPollInterval(_ seconds: TimeInterval?) {
+        queue.async { [weak self] in
+            guard let self, self.pollInterval != seconds else { return }
+            self.pollInterval = seconds
+            self.timer?.cancel()
+            self.timer = nil
+            guard let seconds else { return }
+            let timer = DispatchSource.makeTimerSource(queue: self.queue)
+            timer.schedule(deadline: .now(), repeating: seconds, leeway: .milliseconds(Int(seconds * 250)))
+            timer.setEventHandler { [weak self] in self?.refresh() }
+            timer.resume()
+            self.timer = timer
+        }
     }
 
     func stop() {
-        timer?.cancel()
-        timer = nil
+        queue.sync {
+            timer?.cancel()
+            timer = nil
+            pollInterval = nil
+        }
         if let block = listenerBlock {
             var address = AudioObjectPropertyAddress(kAudioHardwarePropertyProcessObjectList)
             AudioObjectRemovePropertyListenerBlock(.system, &address, queue, block)
@@ -82,9 +96,21 @@ final class AudioProcessMonitor {
     }
 
     private var lastApps: [AudioApp] = []
+    private var pollInterval: TimeInterval?
+    /// Dono de cada processo (pid + bundle). Descobrir exige sysctl e NSRunningApplication
+    /// por processo; o dono não muda enquanto o processo vive.
+    private var owners: [String: ProcessOwner.Owner?] = [:]
 
     private func refresh() {
-        let apps = Self.currentApps(excluding: ownPID)
+        let processes = Self.currentProcesses()
+        var alive: [String: ProcessOwner.Owner?] = [:]
+        let apps = Self.group(processes, ownPID: ownPID) { process in
+            let key = "\(process.pid)|\(process.bundleID)"
+            let owner = owners[key] ?? ProcessOwner.owner(for: process)
+            alive[key] = .some(owner)
+            return owner
+        }
+        owners = alive
         guard apps != lastApps else { return }
         lastApps = apps
         DispatchQueue.main.async { [weak self] in self?.onChange?(apps) }
