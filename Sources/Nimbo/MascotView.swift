@@ -56,15 +56,15 @@ struct MascotView: View {
 
     static func accessibilityLabel(_ mood: MascotMood) -> String {
         switch mood {
-        case .idle: "Mascote aguardando"
-        case .thinking: "Mascote pensando"
-        case .typing: "Mascote trabalhando"
-        case .juggling(let count): "Mascote com \(count) subagentes"
-        case .compacting: "Mascote compactando"
-        case .attention: "Mascote pedindo atenção"
-        case .error: "Mascote com erro"
-        case .happy: "Mascote comemorando"
-        case .sleeping: "Mascote dormindo"
+        case .idle: L10n.t("Mascote aguardando", "Mascot waiting")
+        case .thinking: L10n.t("Mascote pensando", "Mascot thinking")
+        case .typing: L10n.t("Mascote trabalhando", "Mascot working")
+        case .juggling(let count): L10n.t("Mascote com \(count) subagentes", "Mascot with \(count) subagents")
+        case .compacting: L10n.t("Mascote compactando", "Mascot compacting")
+        case .attention: L10n.t("Mascote pedindo atenção", "Mascot asking for attention")
+        case .error: L10n.t("Mascote com erro", "Mascot with an error")
+        case .happy: L10n.t("Mascote comemorando", "Mascot celebrating")
+        case .sleeping: L10n.t("Mascote dormindo", "Mascot sleeping")
         }
     }
 }

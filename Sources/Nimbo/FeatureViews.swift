@@ -27,7 +27,7 @@ struct WeatherView: View {
                                 .font(.system(size: compact ? 36 : 42, weight: .light, design: .rounded)).monospacedDigit().fixedSize()
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(forecast.condition.label).font(.system(size: compact ? 11 : 12)).lineLimit(2)
-                                Text("Sensação de \(Int(forecast.current.apparent_temperature.rounded()))°")
+                                Text(L10n.t("Sensação de \(Int(forecast.current.apparent_temperature.rounded()))°", "Feels like \(Int(forecast.current.apparent_temperature.rounded()))°"))
                                     .font(.system(size: 10)).foregroundStyle(Palette.muted)
                             }
                         }
@@ -53,7 +53,7 @@ struct WeatherView: View {
                             Image(systemName: hour.condition.symbol).symbolRenderingMode(.hierarchical)
                                 .font(.system(size: 16)).foregroundStyle(Palette.mint)
                             Text("\(Int(hour.temperature.rounded()))°").font(.system(size: 12, weight: .medium)).monospacedDigit()
-                            Text("\(Int(hour.rainProbability))% chuva").font(.system(size: 9)).foregroundStyle(Palette.muted)
+                            Text(L10n.t("\(Int(hour.rainProbability))% chuva", "\(Int(hour.rainProbability))% rain")).font(.system(size: 9)).foregroundStyle(Palette.muted)
                         }
                         .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .combine)
@@ -63,16 +63,16 @@ struct WeatherView: View {
             } else {
                 Spacer()
                 if weather.isLoading { ProgressView().controlSize(.small) }
-                Label(weather.isLoading ? "Buscando o clima de Campinas…" : "Clima indisponível", systemImage: "cloud.sun")
+                Label(weather.isLoading ? L10n.t("Buscando o clima de Campinas…", "Fetching the weather for Campinas…") : L10n.t("Clima indisponível", "Weather unavailable"), systemImage: "cloud.sun")
                     .foregroundStyle(Palette.muted)
-                if !weather.isLoading { Button("Tentar novamente") { Task { await weather.refresh(force: true) } }.buttonStyle(.plain).foregroundStyle(Palette.mint) }
+                if !weather.isLoading { Button(L10n.t("Tentar novamente", "Try again")) { Task { await weather.refresh(force: true) } }.buttonStyle(.plain).foregroundStyle(Palette.mint) }
                 Spacer()
             }
             HStack(spacing: 5) {
                 if let error = weather.error {
                     Text(error).foregroundStyle(.orange)
                 } else if let updated = weather.updatedAt {
-                    Text("Atualizado \(updated.formatted(date: .omitted, time: .shortened))").foregroundStyle(Palette.muted)
+                    Text(L10n.t("Atualizado \(updated.formatted(date: .omitted, time: .shortened))", "Updated \(updated.formatted(date: .omitted, time: .shortened))")).foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 0)
                 Link("Open-Meteo ↗", destination: URL(string: "https://open-meteo.com/")!).foregroundStyle(Palette.mint)
@@ -87,8 +87,8 @@ struct WeatherView: View {
             else { Image(systemName: "arrow.clockwise").font(.system(size: 11)).frame(width: 22, height: 22) }
         }
         .buttonStyle(.plain).disabled(weather.isLoading)
-        .accessibilityLabel("Atualizar clima")
-        .help("Atualizar clima de Campinas")
+        .accessibilityLabel(L10n.t("Atualizar clima", "Refresh weather"))
+        .help(L10n.t("Atualizar clima de Campinas", "Refresh the weather for Campinas"))
     }
 }
 
@@ -98,18 +98,18 @@ struct MusicView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Sua trilha sonora").font(.system(size: 13, weight: .medium))
+                Text(L10n.t("Sua trilha sonora", "Your soundtrack")).font(.system(size: 13, weight: .medium))
                 Spacer()
                 if music.isRunning {
                     Button { music.openPlayer() } label: {
                         HStack(spacing: 4) {
-                            Text("Abrir \(music.player.name)")
+                            Text(L10n.t("Abrir \(music.player.name)", "Open \(music.player.name)"))
                             Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold))
                         }
                         .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.mint)
                         .padding(.horizontal, 10).frame(height: 24).panelCard(cornerRadius: 12)
                     }
-                    .buttonStyle(.plain).help("Trazer o \(music.player.name) para a frente")
+                    .buttonStyle(.plain).help(L10n.t("Trazer o \(music.player.name) para a frente", "Bring \(music.player.name) to the front"))
                 }
             }
             if music.isAuthorized && music.isRunning {
@@ -125,17 +125,17 @@ struct MusicView: View {
                     }
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(music.snapshot?.title.isEmpty == false ? music.snapshot!.title : "Escolha uma faixa no \(music.player.name)")
+                        Text(music.snapshot?.title.isEmpty == false ? music.snapshot!.title : L10n.t("Escolha uma faixa no \(music.player.name)", "Pick a track in \(music.player.name)"))
                             .font(.system(size: 16, weight: .medium)).lineLimit(1).truncationMode(.tail)
                         Text(music.snapshot?.artist ?? music.player.name).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 28) {
-                    playbackButton(.previous, symbol: "backward.end.fill", label: "Faixa anterior")
+                    playbackButton(.previous, symbol: "backward.end.fill", label: L10n.t("Faixa anterior", "Previous track"))
                     playbackButton(.toggle, symbol: music.snapshot?.isPlaying == true ? "pause.fill" : "play.fill",
-                                   label: music.snapshot?.isPlaying == true ? "Pausar música" : "Reproduzir música", primary: true)
-                    playbackButton(.next, symbol: "forward.end.fill", label: "Próxima faixa")
+                                   label: music.snapshot?.isPlaying == true ? L10n.t("Pausar música", "Pause music") : L10n.t("Reproduzir música", "Play music"), primary: true)
+                    playbackButton(.next, symbol: "forward.end.fill", label: L10n.t("Próxima faixa", "Next track"))
                 }
                 if let track = music.snapshot, track.duration > 0 {
                     HStack(spacing: 10) {
@@ -150,8 +150,8 @@ struct MusicView: View {
                 HStack(spacing: 16) {
                     Image(systemName: "headphones").font(.system(size: 30, weight: .light)).foregroundStyle(Palette.mint)
                     VStack(alignment: .leading, spacing: 7) {
-                        Text(music.isRunning ? "Conecte seu player" : "Abra o \(music.player.name)").font(.system(size: 15, weight: .medium))
-                        Text("Veja a faixa atual e controle a reprodução aqui.").font(.system(size: 11)).foregroundStyle(Palette.muted)
+                        Text(music.isRunning ? L10n.t("Conecte seu player", "Connect your player") : L10n.t("Abra o \(music.player.name)", "Open \(music.player.name)")).font(.system(size: 15, weight: .medium))
+                        Text(L10n.t("Veja a faixa atual e controle a reprodução aqui.", "See the current track and control playback here.")).font(.system(size: 11)).foregroundStyle(Palette.muted)
                     }
                 }
                 Button {
@@ -159,7 +159,7 @@ struct MusicView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if music.isBusy { ProgressView().controlSize(.mini) }
-                        Text(music.isRunning ? "Conectar \(music.player.name)" : "Abrir \(music.player.name)")
+                        Text(music.isRunning ? L10n.t("Conectar \(music.player.name)", "Connect \(music.player.name)") : L10n.t("Abrir \(music.player.name)", "Open \(music.player.name)"))
                     }
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(.black)
                     .padding(.horizontal, 16).frame(height: 32)
@@ -167,7 +167,7 @@ struct MusicView: View {
                 }
                 .buttonStyle(.plain).disabled(music.isBusy)
                 Spacer(minLength: 0)
-                Text("O macOS pode pedir permissão para controlar o player.").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                Text(L10n.t("O macOS pode pedir permissão para controlar o player.", "macOS may ask for permission to control the player.")).font(.system(size: 10)).foregroundStyle(Palette.muted)
             }
             if let message = music.message { Text(message).font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
         }

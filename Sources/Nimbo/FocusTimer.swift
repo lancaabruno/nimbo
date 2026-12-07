@@ -26,10 +26,10 @@ final class FocusTimer {
     var isRunning: Bool { session.status == .running }
     var statusText: String {
         switch session.status {
-        case .ready: "Seu próximo momento de foco."
-        case .running: "Uma coisa de cada vez."
-        case .paused: "Respire. Continue quando quiser."
-        case .completed: "Bom trabalho. Hora de uma pausa."
+        case .ready: L10n.t("Seu próximo momento de foco.", "Your next moment of focus.")
+        case .running: L10n.t("Uma coisa de cada vez.", "One thing at a time.")
+        case .paused: L10n.t("Respire. Continue quando quiser.", "Breathe. Continue when you're ready.")
+        case .completed: L10n.t("Bom trabalho. Hora de uma pausa.", "Nice work. Time for a break.")
         }
     }
 

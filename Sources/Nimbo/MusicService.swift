@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import Observation
+import NimboCore
 
 enum MusicPlayer: String, CaseIterable, Identifiable, Sendable {
     case appleMusic = "com.apple.Music"
@@ -152,7 +153,7 @@ final class MusicService {
 
     func openPlayer() {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.rawValue) else {
-            message = "\(player.name) não está instalado neste Mac."
+            message = L10n.t("\(player.name) não está instalado neste Mac.", "\(player.name) isn't installed on this Mac.")
             return
         }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
@@ -167,7 +168,7 @@ final class MusicService {
         let status = await automation.permission(for: selected, request: true)
         guard selected == player else { return }
         isAuthorized = status == noErr
-        message = status == noErr ? nil : "Permita o Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação."
+        message = status == noErr ? nil : L10n.t("Permita o Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação.", "Allow Nimbo in System Settings → Privacy & Security → Automation.")
         await refresh()
     }
 
@@ -190,7 +191,7 @@ final class MusicService {
             await updateArtwork(for: result, player: selected)
         } catch {
             guard selected == player else { return }
-            message = "Não foi possível ler \(selected.name). Tente reconectar."
+            message = L10n.t("Não foi possível ler \(selected.name). Tente reconectar.", "Couldn't read \(selected.name). Try reconnecting.")
         }
     }
 
@@ -226,7 +227,7 @@ final class MusicService {
             guard player == selected else { return }
             await refresh()
         } catch {
-            message = "O comando não chegou ao \(selected.name). Tente novamente."
+            message = L10n.t("O comando não chegou ao \(selected.name). Tente novamente.", "The command didn't reach \(selected.name). Try again.")
         }
     }
 

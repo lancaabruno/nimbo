@@ -114,18 +114,18 @@ public struct AgentTracker: Equatable, Sendable {
         case "PostCompact":
             if isTurnActive { next = .thinking }
         case "PermissionRequest":
-            next = .waiting(reason: "Pede permissão: \(event.toolName ?? "ferramenta")")
+            next = .waiting(reason: L10n.t("Pede permissão: \(event.toolName ?? "ferramenta")", "Asking permission: \(event.toolName ?? "tool")"))
             transition = .needsAttention
         case "Elicitation":
-            next = .waiting(reason: "Precisa da sua resposta")
+            next = .waiting(reason: L10n.t("Precisa da sua resposta", "Needs your answer"))
             transition = .needsAttention
         case "Notification":
             switch event.notificationType {
             case "permission_prompt":
-                next = .waiting(reason: "Pede permissão no terminal")
+                next = .waiting(reason: L10n.t("Pede permissão no terminal", "Asking permission in the terminal"))
                 transition = .needsAttention
             case "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input":
-                next = .waiting(reason: "Precisa da sua resposta")
+                next = .waiting(reason: L10n.t("Precisa da sua resposta", "Needs your answer"))
                 transition = .needsAttention
             case "idle_prompt":
                 // O agente está parado esperando um prompt novo: nada está rodando
@@ -155,7 +155,7 @@ public struct AgentTracker: Equatable, Sendable {
         case .show(let info):
             let isNew = session.prompt != info
             session.prompt = info
-            next = .waiting(reason: info.kind == .nextStep ? "Espera sua decisão" : "Precisa da sua resposta")
+            next = .waiting(reason: info.kind == .nextStep ? L10n.t("Espera sua decisão", "Waiting for your decision") : L10n.t("Precisa da sua resposta", "Needs your answer"))
             var wasWaiting = false
             if case .waiting = previous { wasWaiting = true }
             if isNew || !wasWaiting { transition = .needsAttention }
@@ -164,7 +164,7 @@ public struct AgentTracker: Equatable, Sendable {
         case .keep:
             // Uma pergunta sua continua aberta: nenhum evento atrasado tira o aviso.
             if let prompt = session.prompt {
-                next = .waiting(reason: prompt.kind == .nextStep ? "Espera sua decisão" : "Precisa da sua resposta")
+                next = .waiting(reason: prompt.kind == .nextStep ? L10n.t("Espera sua decisão", "Waiting for your decision") : L10n.t("Precisa da sua resposta", "Needs your answer"))
             }
         }
 
@@ -251,12 +251,12 @@ public struct AgentTracker: Equatable, Sendable {
 
     static func failureMessage(_ reason: String?) -> String {
         switch reason {
-        case "rate_limit": "Limite de uso atingido"
-        case "authentication_failed": "Falha de autenticação"
-        case "billing_error": "Problema de cobrança"
-        case "server_error": "Erro no servidor"
-        case "max_output_tokens": "Resposta longa demais"
-        default: "A sessão terminou com erro"
+        case "rate_limit": L10n.t("Limite de uso atingido", "Usage limit reached")
+        case "authentication_failed": L10n.t("Falha de autenticação", "Authentication failed")
+        case "billing_error": L10n.t("Problema de cobrança", "Billing problem")
+        case "server_error": L10n.t("Erro no servidor", "Server error")
+        case "max_output_tokens": L10n.t("Resposta longa demais", "Response too long")
+        default: L10n.t("A sessão terminou com erro", "The session ended with an error")
         }
     }
 }

@@ -69,12 +69,12 @@ public struct AgentPromptInfo: Equatable, Sendable {
         case "UserPromptSubmit", "SessionEnd", "SubagentStart":
             return .clear
         case "Elicitation":
-            let message = clamp(json["message"] as? String, 300) ?? "O agente precisa de uma resposta sua."
+            let message = clamp(json["message"] as? String, 300) ?? L10n.t("O agente precisa de uma resposta sua.", "The agent needs an answer from you.")
             return .show(AgentPromptInfo(kind: .needsInput, message: message, options: []))
         case "Notification":
             switch json["notification_type"] as? String {
             case "agent_needs_input", "elicitation_dialog", "elicitation_url_dialog":
-                let message = clamp(json["message"] as? String, 300) ?? "O agente precisa de uma resposta sua."
+                let message = clamp(json["message"] as? String, 300) ?? L10n.t("O agente precisa de uma resposta sua.", "The agent needs an answer from you.")
                 return .show(AgentPromptInfo(kind: .needsInput, message: message, options: []))
             case "elicitation_complete", "elicitation_response":
                 return .clear

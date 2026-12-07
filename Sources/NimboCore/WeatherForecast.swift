@@ -52,15 +52,15 @@ public struct WeatherCondition: Sendable, Equatable {
     public let symbol: String
     public init(code: Int, isDay: Bool) {
         switch code {
-        case 0: (label, symbol) = (isDay ? "Céu limpo" : "Noite limpa", isDay ? "sun.max.fill" : "moon.stars.fill")
-        case 1, 2: (label, symbol) = ("Parcialmente nublado", isDay ? "cloud.sun.fill" : "cloud.moon.fill")
-        case 3: (label, symbol) = ("Nublado", "cloud.fill")
-        case 45, 48: (label, symbol) = ("Neblina", "cloud.fog.fill")
-        case 51...57: (label, symbol) = ("Garoa", "cloud.drizzle.fill")
-        case 61...67, 80...82: (label, symbol) = ("Chuva", "cloud.rain.fill")
-        case 71...77, 85, 86: (label, symbol) = ("Neve", "cloud.snow.fill")
-        case 95...99: (label, symbol) = ("Trovoadas", "cloud.bolt.rain.fill")
-        default: (label, symbol) = ("Condição indisponível", "cloud")
+        case 0: (label, symbol) = (isDay ? L10n.t("Céu limpo", "Clear sky") : L10n.t("Noite limpa", "Clear night"), isDay ? "sun.max.fill" : "moon.stars.fill")
+        case 1, 2: (label, symbol) = (L10n.t("Parcialmente nublado", "Partly cloudy"), isDay ? "cloud.sun.fill" : "cloud.moon.fill")
+        case 3: (label, symbol) = (L10n.t("Nublado", "Cloudy"), "cloud.fill")
+        case 45, 48: (label, symbol) = (L10n.t("Neblina", "Fog"), "cloud.fog.fill")
+        case 51...57: (label, symbol) = (L10n.t("Garoa", "Drizzle"), "cloud.drizzle.fill")
+        case 61...67, 80...82: (label, symbol) = (L10n.t("Chuva", "Rain"), "cloud.rain.fill")
+        case 71...77, 85, 86: (label, symbol) = (L10n.t("Neve", "Snow"), "cloud.snow.fill")
+        case 95...99: (label, symbol) = (L10n.t("Trovoadas", "Thunderstorms"), "cloud.bolt.rain.fill")
+        default: (label, symbol) = (L10n.t("Condição indisponível", "Condition unavailable"), "cloud")
         }
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 import IOKit.ps
 import IOKit.pwr_mgt
 import Observation
+import NimboCore
 
 @MainActor @Observable
 final class PowerMonitor {
@@ -37,7 +38,7 @@ final class PowerMonitor {
         }
     }
 
-    var label: String { percentage.map { "\($0)%" } ?? "Tomada" }
+    var label: String { percentage.map { "\($0)%" } ?? L10n.t("Tomada", "Plugged in") }
 
     func refresh() {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -69,7 +70,7 @@ final class PowerMonitor {
                 "Nimbo: manter o Mac acordado" as CFString, &assertion
             )
             keepingAwake = result == kIOReturnSuccess
-            if !keepingAwake { error = "Não foi possível manter o Mac acordado." }
+            if !keepingAwake { error = L10n.t("Não foi possível manter o Mac acordado.", "Couldn't keep the Mac awake.") }
         }
     }
 

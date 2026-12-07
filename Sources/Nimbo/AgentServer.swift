@@ -112,7 +112,7 @@ final class AgentServer {
             listener.start(queue: .main)
             self.listener = listener
         } catch {
-            state = .failed("Não foi possível abrir a porta \(AgentHookConfig.port).")
+            state = .failed(L10n.t("Não foi possível abrir a porta \(AgentHookConfig.port).", "Couldn't open port \(AgentHookConfig.port)."))
         }
     }
 
@@ -131,9 +131,9 @@ final class AgentServer {
             listener?.cancel()
             listener = nil
             if case .posix(let code) = error, code == .EADDRINUSE {
-                state = .failed("A porta \(AgentHookConfig.port) está em uso por outro app.")
+                state = .failed(L10n.t("A porta \(AgentHookConfig.port) está em uso por outro app.", "Port \(AgentHookConfig.port) is in use by another app."))
             } else {
-                state = .failed("O servidor local parou: \(error.localizedDescription)")
+                state = .failed(L10n.t("O servidor local parou: \(error.localizedDescription)", "The local server stopped: \(error.localizedDescription)"))
             }
         case .cancelled: if state == .ready { state = .stopped }
         default: break

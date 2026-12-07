@@ -53,7 +53,7 @@ final class PanelController {
         layout()
         fullscreenMonitor = FullscreenMonitor(screenProvider: { [weak self] in self?.targetScreen }) { [weak self] fullscreen in
             guard let self else { return }
-            panel.title = fullscreen ? "Nimbo (tela cheia)" : "Nimbo"
+            panel.title = fullscreen ? L10n.t("Nimbo (tela cheia)", "Nimbo (full screen)") : "Nimbo"
             model.setFullscreen(fullscreen)
             updateMouseMonitoring()
         }
@@ -77,6 +77,7 @@ final class PanelController {
                                        expandedHeight: model.appearance.expandedHeight)
         render(width: model.targetWidth, height: model.targetHeight)
     }
+
 
     private func render(width: CGFloat, height: CGFloat) {
         guard let screen = targetScreen else { return }
