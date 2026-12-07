@@ -29,7 +29,7 @@ public struct MixerView: View {
 
     // MARK: Saída e volume geral
 
-    private var outputName: String { model.outputName.isEmpty ? "Saída" : model.outputName }
+    private var outputName: String { model.outputName.isEmpty ? L10n.t("Saída", "Output") : model.outputName }
 
     private var outputCard: some View {
         HStack(spacing: 8) {
@@ -43,15 +43,15 @@ public struct MixerView: View {
                 MuteButton(
                     muted: model.masterMuted,
                     symbol: RowPresentation.volumeSymbol(volume: model.masterVolume, muted: model.masterMuted),
-                    muteLabel: "Silenciar saída",
-                    unmuteLabel: "Ativar som da saída"
+                    muteLabel: L10n.t("Silenciar saída", "Mute output"),
+                    unmuteLabel: L10n.t("Ativar som da saída", "Unmute output")
                 ) { model.setMasterMuted(!model.masterMuted) }
                 Slider(value: Binding(get: { Double(model.masterVolume) },
                                       set: { model.setMasterVolume(Float($0)) }), in: 0...1)
                     .controlSize(.small)
                     .tint(Palette.mint)
                     .opacity(model.masterMuted ? 0.45 : 1)
-                    .accessibilityLabel("Volume geral de \(outputName)")
+                    .accessibilityLabel(L10n.t("Volume geral de \(outputName)", "Main volume for \(outputName)"))
                     .accessibilityValue(RowPresentation.accessibilityValue(volume: model.masterVolume, muted: model.masterMuted))
                     .accessibilityAdjustableAction { direction in
                         model.setMasterVolume(RowPresentation.steppedMasterVolume(
@@ -84,8 +84,8 @@ public struct MixerView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize(horizontal: true, vertical: false)
-            .help("Escolher a saída de áudio")
-            .accessibilityLabel("Saída: \(outputName)")
+            .help(L10n.t("Escolher a saída de áudio", "Choose the audio output"))
+            .accessibilityLabel(L10n.t("Saída: \(outputName)", "Output: \(outputName)"))
         } else {
             Text(outputName).font(.system(size: 12, weight: .medium)).lineLimit(1)
         }
@@ -105,8 +105,8 @@ public struct MixerView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Mais opções do volume")
-        .accessibilityLabel("Mais opções do volume")
+        .help(L10n.t("Mais opções do volume", "More volume options"))
+        .accessibilityLabel(L10n.t("Mais opções do volume", "More volume options"))
     }
 
     // MARK: Apps
@@ -177,7 +177,7 @@ public struct MixerView: View {
         .padding(.horizontal, 4)
         .padding(.top, 6)
         .padding(.bottom, 2)
-        .accessibilityValue(model.showIdleApps ? "aberta" : "fechada")
+        .accessibilityValue(model.showIdleApps ? L10n.t("aberta", "expanded") : L10n.t("fechada", "collapsed"))
     }
 }
 
@@ -202,15 +202,15 @@ struct AppRowView: View {
                     Text(app.name)
                         .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
-                        .accessibilityLabel(app.isPlaying ? "\(app.name), tocando" : app.name)
+                        .accessibilityLabel(app.isPlaying ? L10n.t("\(app.name), tocando", "\(app.name), playing") : app.name)
                     if model.isPinned(app) {
                         Image(systemName: "pin.fill")
                             .font(.system(size: 8)).foregroundStyle(Palette.muted)
-                            .help("Fixado no topo").accessibilityLabel("fixado")
+                            .help(L10n.t("Fixado no topo", "Pinned to top")).accessibilityLabel(L10n.t("fixado", "pinned"))
                     }
                     if app.isPlaying {
                         Circle().fill(Palette.mint).frame(width: 5, height: 5)
-                            .help("Tocando agora").accessibilityHidden(true)
+                            .help(L10n.t("Tocando agora", "Playing now")).accessibilityHidden(true)
                     }
                     Spacer()
                     if app.isUsingMic {
@@ -230,8 +230,8 @@ struct AppRowView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Voltar para 100%")
-                        .accessibilityLabel("Voltar \(app.name) para 100%")
+                        .help(L10n.t("Voltar para 100%", "Reset to 100%"))
+                        .accessibilityLabel(L10n.t("Voltar \(app.name) para 100%", "Reset \(app.name) to 100%"))
                     }
                 }
                 .frame(height: 16)
@@ -240,8 +240,8 @@ struct AppRowView: View {
                     MuteButton(
                         muted: setting.muted,
                         symbol: RowPresentation.volumeSymbol(volume: setting.volume, muted: setting.muted),
-                        muteLabel: "Silenciar \(app.name)",
-                        unmuteLabel: "Ativar som de \(app.name)"
+                        muteLabel: L10n.t("Silenciar \(app.name)", "Mute \(app.name)"),
+                        unmuteLabel: L10n.t("Ativar som de \(app.name)", "Unmute \(app.name)")
                     ) { model.toggleMute(for: app) }
                     Slider(
                         value: Binding(
@@ -254,7 +254,7 @@ struct AppRowView: View {
                     .controlSize(.small)
                     .tint(Palette.mint)
                     .opacity(setting.muted ? 0.45 : 1)
-                    .accessibilityLabel("Volume de \(app.name)")
+                    .accessibilityLabel(L10n.t("Volume de \(app.name)", "Volume for \(app.name)"))
                     .accessibilityValue(RowPresentation.accessibilityValue(volume: setting.volume, muted: setting.muted))
                     .accessibilityAdjustableAction { direction in
                         let next = RowPresentation.steppedVolume(from: setting, direction: direction == .increment ? 1 : -1)
@@ -275,9 +275,9 @@ struct AppRowView: View {
         .panelCard(cornerRadius: 10)
         .contentShape(Rectangle())
         .contextMenu {
-            Button(setting.muted ? "Ativar som" : "Silenciar") { model.toggleMute(for: app) }
+            Button(setting.muted ? L10n.t("Ativar som", "Unmute") : L10n.t("Silenciar", "Mute")) { model.toggleMute(for: app) }
                 .disabled(app.isUsingMic)
-            Button("Voltar para 100%") { model.reset(app) }
+            Button(L10n.t("Voltar para 100%", "Reset to 100%")) { model.reset(app) }
                 .disabled(app.isUsingMic || setting.isDefault)
             Divider()
             Button(model.isPinned(app) ? RowPresentation.unpin : RowPresentation.pin) { model.togglePin(app) }
@@ -297,7 +297,7 @@ struct AppRowView: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     .accessibilityHidden(true)
                 Text(RowPresentation.errorNotice).foregroundStyle(Palette.muted)
-                Button("Tentar de novo") { model.retry(app) }
+                Button(L10n.t("Tentar de novo", "Try again")) { model.retry(app) }
                     .buttonStyle(.plain).foregroundStyle(Palette.mint)
                 Spacer(minLength: 0)
             }
@@ -307,7 +307,7 @@ struct AppRowView: View {
         case .callNotice:
             Text(RowPresentation.micNotice)
                 .font(.system(size: 9)).foregroundStyle(Palette.muted).lineLimit(1)
-                .help("Seu ajuste volta a valer quando a chamada terminar.")
+                .help(L10n.t("Seu ajuste volta a valer quando a chamada terminar.", "Your setting applies again when the call ends."))
         case .meter(let level):
             LevelMeter(level: level)
                 .padding(.trailing, 48)
@@ -364,7 +364,7 @@ struct MuteButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(muted ? "Ativar som" : "Silenciar")
+        .help(muted ? L10n.t("Ativar som", "Unmute") : L10n.t("Silenciar", "Mute"))
         .accessibilityLabel(muted ? unmuteLabel : muteLabel)
     }
 }
@@ -405,18 +405,22 @@ struct PermissionBanner: View {
                 return Content(
                     symbol: "info.circle.fill",
                     isWarning: false,
-                    message: "Para ajustar o volume de cada app, o macOS pede a permissão "
+                    message: L10n.t("Para ajustar o volume de cada app, o macOS pede a permissão "
                         + "Gravação de Áudio do Sistema. Nenhum áudio é gravado nem sai do seu Mac.",
-                    buttonTitle: "Permitir…",
+                        "To adjust each app's volume, macOS asks for the System Audio Recording "
+                        + "permission. No audio is recorded or leaves your Mac."),
+                    buttonTitle: L10n.t("Permitir…", "Allow…"),
                     action: .request
                 )
             case .denied:
                 return Content(
                     symbol: "exclamationmark.triangle.fill",
                     isWarning: true,
-                    message: "O Nimbo não tem permissão para ajustar o volume dos apps. "
+                    message: L10n.t("O Nimbo não tem permissão para ajustar o volume dos apps. "
                         + "Seus ajustes ficam salvos e voltam a valer quando você permitir.",
-                    buttonTitle: "Abrir Ajustes",
+                        "Nimbo doesn't have permission to adjust app volumes. "
+                        + "Your settings are saved and apply again once you allow it."),
+                    buttonTitle: L10n.t("Abrir Ajustes", "Open Settings"),
                     action: .openSettings
                 )
             }
@@ -461,37 +465,37 @@ public struct MixerSettingsView: View {
 
     public var body: some View {
         Form {
-            Section("Permissão") {
-                LabeledContent("Gravação de Áudio do Sistema") {
+            Section(L10n.t("Permissão", "Permission")) {
+                LabeledContent(L10n.t("Gravação de Áudio do Sistema", "System Audio Recording")) {
                     switch model.permission {
-                    case .authorized: Text("Permitida").foregroundStyle(.secondary)
-                    case .unknown: Button("Permitir…") { model.requestPermission() }.disabled(model.isRequestingPermission)
-                    case .denied: Button("Abrir Ajustes do Sistema") { model.openPermissionSettings() }
+                    case .authorized: Text(L10n.t("Permitida", "Allowed")).foregroundStyle(.secondary)
+                    case .unknown: Button(L10n.t("Permitir…", "Allow…")) { model.requestPermission() }.disabled(model.isRequestingPermission)
+                    case .denied: Button(L10n.t("Abrir Ajustes do Sistema", "Open System Settings")) { model.openPermissionSettings() }
                     }
                 }
-                Text("Necessária só para ajustar o volume de cada app. Nenhum áudio é gravado nem sai do Mac.")
+                Text(L10n.t("Necessária só para ajustar o volume de cada app. Nenhum áudio é gravado nem sai do Mac.", "Only needed to adjust each app's volume. No audio is recorded or leaves the Mac."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Saída") {
+            Section(L10n.t("Saída", "Output")) {
                 if model.outputDevices.count > 1 {
-                    Picker("Dispositivo de saída", selection: Binding(get: { model.outputDeviceID },
+                    Picker(L10n.t("Dispositivo de saída", "Output device"), selection: Binding(get: { model.outputDeviceID },
                                                                       set: { model.selectOutput($0) })) {
                         ForEach(model.outputDevices) { device in Text(device.name).tag(device.id) }
                     }
                 } else {
-                    LabeledContent("Dispositivo de saída", value: model.outputName.isEmpty ? "—" : model.outputName)
+                    LabeledContent(L10n.t("Dispositivo de saída", "Output device"), value: model.outputName.isEmpty ? "—" : model.outputName)
                 }
                 if model.hasMasterControl {
-                    LabeledContent("Volume geral") {
+                    LabeledContent(L10n.t("Volume geral", "Main volume")) {
                         Slider(value: Binding(get: { Double(model.masterVolume) }, set: { model.setMasterVolume(Float($0)) }), in: 0...1)
                             .frame(width: 200)
                     }
                 }
             }
             Section("Apps") {
-                Toggle("Mostrar apps sem áudio na lista", isOn: Binding(get: { model.showIdleApps },
+                Toggle(L10n.t("Mostrar apps sem áudio na lista", "Show apps without audio in the list"), isOn: Binding(get: { model.showIdleApps },
                                                                        set: { model.setShowIdleApps($0) }))
-                LabeledContent("Apps com ajuste salvo", value: "\(model.settings.count)")
+                LabeledContent(L10n.t("Apps com ajuste salvo", "Apps with saved settings"), value: "\(model.settings.count)")
                 HStack {
                     Button(RowPresentation.resetAll) { model.resetAll() }.disabled(model.settings.isEmpty)
                     Button(RowPresentation.forgetClosedTitle(count: model.closedAppSettingsCount)) { model.forgetClosedApps() }

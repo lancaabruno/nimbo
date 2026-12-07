@@ -9,6 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var pinItem: NSMenuItem!
     private var quietItem: NSMenuItem!
+    private var openItem: NSMenuItem!
+    private var settingsItem: NSMenuItem!
+    private var quitItem: NSMenuItem!
     private var settings: SettingsWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -24,6 +27,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.openSettings = { [weak self] section in self?.settings.show(section) }
         installApplicationMenu()
         installMenu()
+        model.preferences.onLanguageChange = { [weak self] in
+            self?.installApplicationMenu()
+        }
+        model.preferences.onDisplayChange = { [weak self] in self?.controller.moveToChosenDisplay() }
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let workspace = NSWorkspace.shared.notificationCenter
@@ -47,18 +54,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let applicationItem = NSMenuItem()
         main.addItem(applicationItem)
         let applicationMenu = NSMenu(title: "Nimbo")
-        applicationMenu.addItem(item("Ajustes…", action: #selector(openSettings), key: ","))
+        applicationMenu.addItem(item(L10n.t("Ajustes…", "Settings…"), action: #selector(openSettings), key: ","))
         applicationMenu.addItem(.separator())
-        applicationMenu.addItem(item("Sair do Nimbo", action: #selector(quit), key: "q"))
+        applicationMenu.addItem(item(L10n.t("Sair do Nimbo", "Quit Nimbo"), action: #selector(quit), key: "q"))
         applicationItem.submenu = applicationMenu
 
         let editItem = NSMenuItem()
         main.addItem(editItem)
-        let edit = NSMenu(title: "Editar")
+        let edit = NSMenu(title: L10n.t("Editar", "Edit"))
         for (title, action, key) in [
-            ("Desfazer", "undo:", "z"), ("Refazer", "redo:", "Z"),
-            ("Recortar", "cut:", "x"), ("Copiar", "copy:", "c"),
-            ("Colar", "paste:", "v"), ("Selecionar Tudo", "selectAll:", "a"),
+            (L10n.t("Desfazer", "Undo"), "undo:", "z"), (L10n.t("Refazer", "Redo"), "redo:", "Z"),
+            (L10n.t("Recortar", "Cut"), "cut:", "x"), (L10n.t("Copiar", "Copy"), "copy:", "c"),
+            (L10n.t("Colar", "Paste"), "paste:", "v"), (L10n.t("Selecionar Tudo", "Select All"), "selectAll:", "a"),
         ] {
             edit.addItem(NSMenuItem(title: title, action: Selector(action), keyEquivalent: key))
         }
@@ -72,19 +79,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image?.isTemplate = true
         let menu = NSMenu()
         menu.delegate = self
-        menu.addItem(item("Abrir Nimbo", action: #selector(open), key: "n"))
-        pinItem = item("Manter painel aberto", action: #selector(togglePin))
+        openItem = item("", action: #selector(open), key: "n")
+        menu.addItem(openItem)
+        pinItem = item("", action: #selector(togglePin))
         menu.addItem(pinItem)
         menu.addItem(.separator())
-        quietItem = item("Não perturbe", action: #selector(toggleQuiet))
+        quietItem = item("", action: #selector(toggleQuiet))
         menu.addItem(quietItem)
-        menu.addItem(item("Ajustes…", action: #selector(openSettings), key: ","))
+        settingsItem = item("", action: #selector(openSettings), key: ",")
+        menu.addItem(settingsItem)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let info = NSMenuItem(title: "Nimbo · \(version)", action: nil, keyEquivalent: "")
         info.isEnabled = false
         menu.addItem(info)
-        menu.addItem(item("Sair do Nimbo", action: #selector(quit), key: "q"))
+        quitItem = item("", action: #selector(quit), key: "q")
+        menu.addItem(quitItem)
         statusItem.menu = menu
+        updateMenuTitles()
+    }
+
+    private func updateMenuTitles() {
+        openItem.title = L10n.t("Abrir Nimbo", "Open Nimbo")
+        pinItem.title = L10n.t("Manter painel aberto", "Keep panel open")
+        quietItem.title = L10n.t("Não perturbe", "Do Not Disturb")
+        settingsItem.title = L10n.t("Ajustes…", "Settings…")
+        quitItem.title = L10n.t("Sair do Nimbo", "Quit Nimbo")
     }
 
     private func item(_ title: String, action: Selector, key: String = "") -> NSMenuItem {
@@ -94,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        updateMenuTitles()
         pinItem.state = model.isPinned ? .on : .off
         quietItem.state = model.agents.preferences.doNotDisturb ? .on : .off
     }
@@ -102,7 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { settings.show(.general) }
     @objc private func toggleQuiet() { model.agents.setDoNotDisturb(!model.agents.preferences.doNotDisturb) }
     @objc private func quit() { NSApp.terminate(nil) }
-    @objc private func screensChanged() { controller.layout() }
+    @objc private func screensChanged() {
+        model.preferences.refreshDisplays()
+        controller.moveToChosenDisplay()
+    }
     @objc private func hide() { controller.hide() }
     @objc private func didWake() {
         model.focus.refresh()

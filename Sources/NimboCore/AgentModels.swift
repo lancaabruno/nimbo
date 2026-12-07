@@ -39,14 +39,14 @@ public enum AgentActivity: Equatable, Sendable {
 
     public var label: String {
         switch self {
-        case .idle: "Aguardando você"
-        case .thinking: "Pensando"
-        case .working(let tool): tool.isEmpty ? "Trabalhando" : "Usando \(tool)"
-        case .subagents(let count): count == 1 ? "1 subagente" : "\(count) subagentes"
-        case .compacting: "Compactando o contexto"
+        case .idle: L10n.t("Aguardando você", "Waiting for you")
+        case .thinking: L10n.t("Pensando", "Thinking")
+        case .working(let tool): tool.isEmpty ? L10n.t("Trabalhando", "Working") : L10n.t("Usando \(tool)", "Using \(tool)")
+        case .subagents(let count): count == 1 ? L10n.t("1 subagente", "1 subagent") : L10n.t("\(count) subagentes", "\(count) subagents")
+        case .compacting: L10n.t("Compactando o contexto", "Compacting context")
         case .waiting(let reason): reason
         case .error(let message): message
-        case .done: "Concluído"
+        case .done: L10n.t("Concluído", "Done")
         }
     }
 
@@ -157,7 +157,7 @@ public struct PermissionSummary: Equatable, Sendable {
 
     public static func make(from body: Data) -> PermissionSummary {
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
-        let tool = (json["tool_name"] as? String) ?? "Ferramenta"
+        let tool = (json["tool_name"] as? String) ?? L10n.t("Ferramenta", "Tool")
         let input = json["tool_input"] as? [String: Any] ?? [:]
         let detail: String
         if let command = input["command"] as? String {
@@ -185,7 +185,7 @@ public struct PermissionSummary: Equatable, Sendable {
     public static func responseBody(allow: Bool?) -> Data {
         guard let allow else { return Data() }
         var decision: [String: Any] = ["behavior": allow ? "allow" : "deny"]
-        if !allow { decision["message"] = "Negado pelo usuário no Nimbo." }
+        if !allow { decision["message"] = L10n.t("Negado pelo usuário no Nimbo.", "Denied by the user in Nimbo.") }
         let output: [String: Any] = ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]]
         return (try? JSONSerialization.data(withJSONObject: output, options: [.sortedKeys])) ?? Data()
     }

@@ -1,4 +1,5 @@
 import Foundation
+import NimboCore
 
 /// Regras de apresentação das linhas, separadas das views para poderem ser testadas.
 enum RowPresentation {
@@ -32,7 +33,7 @@ enum RowPresentation {
 
     /// Texto ao lado do slider.
     static func volumeLabel(volume: Float, muted: Bool) -> String {
-        muted ? "Mudo" : percent(volume)
+        muted ? L10n.t("Mudo", "Muted") : percent(volume)
     }
 
     /// Ícone do botão de mudo: reflete o nível (como o alto-falante do macOS).
@@ -48,43 +49,47 @@ enum RowPresentation {
 
     // MARK: Textos
 
-    static let micBadge = "Microfone em uso"
-    static let micHelp = "Com o microfone aberto (chamada, gravação…), o mixer não mexe neste app "
-        + "para não atrapalhar. Ajuste o volume no próprio app ou no volume geral."
-    static let micNotice = "Seu ajuste volta quando o microfone fechar."
-    static let errorNotice = "Não foi possível ajustar."
-    static let emptyTitle = "Nenhum app com áudio aberto"
-    static let emptyDetail = "Toque algo e o app aparece aqui."
-    static let noMasterControl = "Esta saída não permite ajustar o volume pelo Mac."
-    static let resetAll = "Voltar tudo para 100%"
-    static let pin = "Fixar no topo"
-    static let unpin = "Desafixar"
-    static let hide = "Ocultar"
-    static let nothingPlaying = "Nada tocando agora."
+    static var micBadge: String { L10n.t("Microfone em uso", "Microphone in use") }
+    static var micHelp: String {
+        L10n.t("Com o microfone aberto (chamada, gravação…), o mixer não mexe neste app "
+               + "para não atrapalhar. Ajuste o volume no próprio app ou no volume geral.",
+               "While the microphone is open (a call, a recording…), the mixer leaves this app alone "
+               + "so it doesn't get in the way. Adjust the volume in the app itself or with the main volume.")
+    }
+    static var micNotice: String { L10n.t("Seu ajuste volta quando o microfone fechar.", "Your setting returns when the microphone closes.") }
+    static var errorNotice: String { L10n.t("Não foi possível ajustar.", "Couldn't adjust.") }
+    static var emptyTitle: String { L10n.t("Nenhum app com áudio aberto", "No apps with audio open") }
+    static var emptyDetail: String { L10n.t("Toque algo e o app aparece aqui.", "Play something and the app shows up here.") }
+    static var noMasterControl: String { L10n.t("Esta saída não permite ajustar o volume pelo Mac.", "This output doesn't allow volume control from the Mac.") }
+    static var resetAll: String { L10n.t("Voltar tudo para 100%", "Reset all to 100%") }
+    static var pin: String { L10n.t("Fixar no topo", "Pin to top") }
+    static var unpin: String { L10n.t("Desafixar", "Unpin") }
+    static var hide: String { L10n.t("Ocultar", "Hide") }
+    static var nothingPlaying: String { L10n.t("Nada tocando agora.", "Nothing playing right now.") }
 
     static func idleSectionTitle(count: Int) -> String {
-        "Sem áudio agora (\(count))"
+        L10n.t("Sem áudio agora (\(count))", "No audio right now (\(count))")
     }
 
     static func showHiddenTitle(count: Int) -> String {
         switch count {
-        case 0: return "Mostrar apps ocultos"
-        case 1: return "Mostrar apps ocultos (1 app)"
-        default: return "Mostrar apps ocultos (\(count) apps)"
+        case 0: return L10n.t("Mostrar apps ocultos", "Show hidden apps")
+        case 1: return L10n.t("Mostrar apps ocultos (1 app)", "Show hidden apps (1 app)")
+        default: return L10n.t("Mostrar apps ocultos (\(count) apps)", "Show hidden apps (\(count) apps)")
         }
     }
 
     static func forgetClosedTitle(count: Int) -> String {
         switch count {
-        case 0: return "Esquecer ajustes de apps fechados"
-        case 1: return "Esquecer ajustes de apps fechados (1 app)"
-        default: return "Esquecer ajustes de apps fechados (\(count) apps)"
+        case 0: return L10n.t("Esquecer ajustes de apps fechados", "Forget settings for closed apps")
+        case 1: return L10n.t("Esquecer ajustes de apps fechados (1 app)", "Forget settings for closed apps (1 app)")
+        default: return L10n.t("Esquecer ajustes de apps fechados (\(count) apps)", "Forget settings for closed apps (\(count) apps)")
         }
     }
 
     /// Valor lido pelo VoiceOver.
     static func accessibilityValue(volume: Float, muted: Bool) -> String {
-        muted ? "Mudo" : percent(volume)
+        muted ? L10n.t("Mudo", "Muted") : percent(volume)
     }
 
     /// O que a linha de altura fixa abaixo do slider mostra.

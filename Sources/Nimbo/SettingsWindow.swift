@@ -19,6 +19,18 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .about: "info.circle"
         }
     }
+    var title: String {
+        switch self {
+        case .general: L10n.t("Geral", "General")
+        case .appearance: L10n.t("Aparência", "Appearance")
+        case .agents: L10n.t("Agentes", "Agents")
+        case .focus: L10n.t("Foco", "Focus")
+        case .music: L10n.t("Música", "Music")
+        case .volume: "Volume"
+        case .weather: L10n.t("Clima", "Weather")
+        case .about: L10n.t("Sobre", "About")
+        }
+    }
 }
 
 /// Janela de Ajustes com todas as opções do Nimbo.
@@ -36,7 +48,7 @@ final class SettingsWindowController {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.title = "Ajustes do Nimbo"
+            window.title = L10n.t("Ajustes do Nimbo", "Nimbo Settings")
             window.identifier = NSUserInterfaceItemIdentifier("NimboSettings")
             window.isReleasedWhenClosed = false
             window.minSize = NSSize(width: 640, height: 440)
@@ -45,8 +57,10 @@ final class SettingsWindowController {
             window.setFrameAutosaveName("NimboSettings")
             self.window = window
         }
+        window?.title = L10n.t("Ajustes do Nimbo", "Nimbo Settings")
         model.agents.refreshHookStatus()
         model.preferences.refreshLaunchAtLogin()
+        model.preferences.refreshDisplays()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
@@ -65,15 +79,17 @@ struct SettingsView: View {
         NavigationSplitView {
             List(SettingsSection.allCases, selection: Binding(get: { Optional(selection.section) },
                                                               set: { if let s = $0 { selection.section = s } })) { section in
-                Label(section.rawValue, systemImage: section.symbol).tag(section)
+                Label(section.title, systemImage: section.symbol).tag(section)
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
         } detail: {
             detail
-                .navigationTitle(selection.section.rawValue)
+                .navigationTitle(selection.section.title)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .tint(Palette.mint)
+        .environment(\.locale, model.preferences.language.locale)
+        .id(model.preferences.language)
     }
 
     @ViewBuilder private var detail: some View {
@@ -98,31 +114,60 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("Abertura") {
-                Toggle("Abrir ao iniciar sessão no Mac", isOn: Binding(get: { preferences.launchAtLogin },
+            Section(L10n.t("Idioma", "Language")) {
+                Picker(L10n.t("Idioma do Nimbo", "Nimbo language"), selection: $preferences.languageChoice) {
+                    Text(L10n.t("Igual ao macOS (\(AppLanguage.preferred().nativeName))",
+                                "Same as macOS (\(AppLanguage.preferred().nativeName))")).tag(AppLanguage?.none)
+                    ForEach(AppLanguage.allCases) { Text($0.nativeName).tag(Optional($0)) }
+                }
+            }
+            Section(L10n.t("Abertura", "Startup")) {
+                Toggle(L10n.t("Abrir ao iniciar sessão no Mac", "Open at login"), isOn: Binding(get: { preferences.launchAtLogin },
                                                                        set: { preferences.setLaunchAtLogin($0) }))
                 if preferences.launchAtLoginStatus == .requiresApproval {
                     HStack {
-                        Text("O macOS precisa da sua aprovação em Itens de Início.").font(.caption).foregroundStyle(.secondary)
-                        Button("Abrir Ajustes do Sistema") { preferences.openLoginItemsSettings() }
+                        Text(L10n.t("O macOS precisa da sua aprovação em Itens de Início.", "macOS needs your approval in Login Items.")).font(.caption).foregroundStyle(.secondary)
+                        Button(L10n.t("Abrir Ajustes do Sistema", "Open System Settings")) { preferences.openLoginItemsSettings() }
                     }
                 }
                 if let error = preferences.launchAtLoginError {
                     Text(error).font(.caption).foregroundStyle(.orange)
                 }
             }
-            Section("Notch") {
-                Toggle("Abrir ao passar o mouse", isOn: $preferences.hoverToExpand)
-                Text("Desligado, a notch abre com um clique. Em tela cheia o mouse continua abrindo.")
+            Section(L10n.t("Tela", "Display")) {
+                Picker(L10n.t("Mostrar o Nimbo em", "Show Nimbo on"), selection: $preferences.display) {
+                    Text(L10n.t("Automático (tela com notch)", "Automatic (screen with notch)")).tag(NimboDisplay.automatic)
+                    Text(L10n.t("Tela principal (barra de menus)", "Main display (menu bar)")).tag(NimboDisplay.primary)
+                    Text(L10n.t("Todas as telas (segue o mouse)", "All displays (follows the mouse)")).tag(NimboDisplay.followPointer)
+                    Divider()
+                    ForEach(preferences.connectedDisplays) { display in
+                        Text(display.hasNotch ? L10n.t("\(display.name) (com notch)", "\(display.name) (with notch)") : display.name)
+                            .tag(display.id)
+                    }
+                    if ![NimboDisplay.automatic, NimboDisplay.primary, NimboDisplay.followPointer].contains(preferences.display),
+                       !preferences.connectedDisplays.contains(where: { $0.id == preferences.display }) {
+                        Text(L10n.t("Tela desconectada", "Disconnected display")).tag(preferences.display)
+                    }
+                }
+                Text(preferences.display == NimboDisplay.followPointer
+                     ? L10n.t("O Nimbo vai para a tela onde está o mouse quando a notch está recolhida.",
+                              "Nimbo moves to the display with the mouse pointer while the notch is collapsed.")
+                     : L10n.t("Se a tela escolhida for desconectada, o Nimbo volta para o automático e retorna quando ela for reconectada.",
+                              "If the chosen display is disconnected, Nimbo falls back to automatic and returns when it's reconnected."))
                     .font(.caption).foregroundStyle(.secondary)
-                Picker("Recolher depois de", selection: $preferences.collapseDelay) {
+            }
+            Section("Notch") {
+                Toggle(L10n.t("Abrir ao passar o mouse", "Open on hover"), isOn: $preferences.hoverToExpand)
+                Text(L10n.t("Desligado, a notch abre com um clique. Em tela cheia o mouse continua abrindo.", "When off, the notch opens with a click. In full screen, hovering still opens it."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker(L10n.t("Recolher depois de", "Collapse after"), selection: $preferences.collapseDelay) {
                     ForEach(NimboPreferences.collapseChoices, id: \.self) { delay in
                         Text(delay < 1 ? "\(Int(delay * 1000)) ms" : String(format: "%.1f s", delay)).tag(delay)
                     }
                 }
-                Toggle("Mostrar a frase no rodapé", isOn: $preferences.showTagline)
+                Toggle(L10n.t("Mostrar a frase no rodapé", "Show the footer tagline"), isOn: $preferences.showTagline)
             }
-            Section("Abas") {
+            Section(L10n.t("Abas", "Tabs")) {
                 ForEach(NotchTab.allCases, id: \.self) { tab in
                     Toggle(isOn: Binding(
                         get: { !preferences.hiddenTabs.contains(tab.rawValue) },
@@ -131,13 +176,13 @@ private struct GeneralSettings: View {
                             else if model.visibleTabs.count > 1 { preferences.hiddenTabs.insert(tab.rawValue) }
                             model.ensureVisibleTab()
                         })) {
-                        Label(tab.rawValue, systemImage: tab.symbol)
+                        Label(tab.title, systemImage: tab.symbol)
                     }
                     .disabled(model.visibleTabs == [tab])
                 }
-                Picker("Aba ao abrir o Nimbo", selection: $preferences.startTab) {
-                    Text("Primeira visível").tag("")
-                    ForEach(model.visibleTabs, id: \.self) { tab in Text(tab.rawValue).tag(tab.rawValue) }
+                Picker(L10n.t("Aba ao abrir o Nimbo", "Tab when Nimbo opens"), selection: $preferences.startTab) {
+                    Text(L10n.t("Primeira visível", "First visible")).tag("")
+                    ForEach(model.visibleTabs, id: \.self) { tab in Text(tab.title).tag(tab.rawValue) }
                 }
             }
         }
@@ -153,21 +198,21 @@ private struct AppearanceSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Tamanho do painel aberto") {
-                slider("Largura", value: $settings.expandedWidth, range: NotchGeometry.widthRange) { "\(Int($0.rounded())) pt" }
-                slider("Altura", value: $settings.expandedHeight, range: NotchGeometry.heightRange) { "\(Int($0.rounded())) pt" }
-                Button("Tamanho padrão (480 × 320)") { settings.restoreDimensions() }
+            Section(L10n.t("Tamanho do painel aberto", "Open panel size")) {
+                slider(L10n.t("Largura", "Width"), value: $settings.expandedWidth, range: NotchGeometry.widthRange) { "\(Int($0.rounded())) pt" }
+                slider(L10n.t("Altura", "Height"), value: $settings.expandedHeight, range: NotchGeometry.heightRange) { "\(Int($0.rounded())) pt" }
+                Button(L10n.t("Tamanho padrão (480 × 320)", "Default size (480 × 320)")) { settings.restoreDimensions() }
             }
-            Section("Opacidade do fundo") {
-                slider("Painel aberto", value: $settings.expandedOpacity, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
-                slider("Notch retraída", value: $settings.collapsedOpacity, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
+            Section(L10n.t("Opacidade do fundo", "Background opacity")) {
+                slider(L10n.t("Painel aberto", "Open panel"), value: $settings.expandedOpacity, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
+                slider(L10n.t("Notch retraída", "Collapsed notch"), value: $settings.collapsedOpacity, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
                 Text(reduceTransparency
-                     ? "O macOS está com Reduzir Transparência ativo. Suas preferências valem ao desativá-lo."
-                     : "Texto e controles continuam opacos; só o fundo muda.")
+                     ? L10n.t("O macOS está com Reduzir Transparência ativo. Suas preferências valem ao desativá-lo.", "Reduce Transparency is on in macOS. Your preferences apply once it's turned off.")
+                     : L10n.t("Texto e controles continuam opacos; só o fundo muda.", "Text and controls stay opaque; only the background changes."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Button("Restaurar aparência padrão") { settings.restore() }
+                Button(L10n.t("Restaurar aparência padrão", "Restore default appearance")) { settings.restore() }
             }
         }
         .formStyle(.grouped)
@@ -193,43 +238,47 @@ private struct AgentSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Acompanhar agentes de código", isOn: Binding(get: { preferences.isEnabled },
+                Toggle(L10n.t("Acompanhar agentes de código", "Track coding agents"), isOn: Binding(get: { preferences.isEnabled },
                                                                      set: { agents.setEnabled($0) }))
-                LabeledContent("Servidor local") {
+                LabeledContent(L10n.t("Servidor local", "Local server")) {
                     switch agents.serverState {
-                    case .ready: Text("Ativo em 127.0.0.1:\(String(AgentHookConfig.port))").foregroundStyle(.secondary)
-                    case .starting: Text("Iniciando…").foregroundStyle(.secondary)
-                    case .stopped: Text("Desligado").foregroundStyle(.secondary)
+                    case .ready: Text(L10n.t("Ativo em 127.0.0.1:\(String(AgentHookConfig.port))", "Running on 127.0.0.1:\(String(AgentHookConfig.port))")).foregroundStyle(.secondary)
+                    case .starting: Text(L10n.t("Iniciando…", "Starting…")).foregroundStyle(.secondary)
+                    case .stopped: Text(L10n.t("Desligado", "Off")).foregroundStyle(.secondary)
                     case .failed(let message): Text(message).foregroundStyle(.orange)
                     }
                 }
             } footer: {
-                Text("O Nimbo recebe os eventos pelos hooks oficiais e só escuta neste Mac. Nada sai do computador.")
+                Text(L10n.t("O Nimbo recebe os eventos pelos hooks oficiais e só escuta neste Mac. Nada sai do computador.", "Nimbo receives events through the official hooks and only listens on this Mac. Nothing leaves your computer."))
             }
-            Section("Conexões") {
+            Section(L10n.t("Conexões", "Connections")) {
                 ForEach(AgentKind.allCases, id: \.self) { agent in connectionRow(agent) }
                 if let message = agents.setupMessage {
                     Text(message).font(.caption).foregroundStyle(.secondary)
                 }
-                Text("Conectar adiciona hooks do Nimbo às configurações do agente, sem mexer nos de outros apps. "
-                     + "Uma cópia do arquivo fica salva com a extensão .nimbo-backup. Sessões já abertas aparecem a partir da próxima ação.")
+                Text(L10n.t("Conectar adiciona hooks do Nimbo às configurações do agente, sem mexer nos de outros apps. "
+                            + "Uma cópia do arquivo fica salva com a extensão .nimbo-backup. Sessões já abertas aparecem a partir da próxima ação.",
+                            "Connecting adds Nimbo's hooks to the agent's settings without touching other apps' hooks. "
+                            + "A copy of the file is saved with the .nimbo-backup extension. Sessions already open show up from their next action."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Permissões") {
-                Toggle("Pedir permissões na notch", isOn: $preferences.permissionCards)
-                Text("Permitir ou negar ferramentas do Claude Code e do Codex sem ir ao terminal. Desligado, o agente pergunta no próprio terminal. "
-                     + "Se o Clawd on Desk também estiver aberto, desligue as bolhas de permissão dele para não receber o pedido duas vezes.")
+            Section(L10n.t("Permissões", "Permissions")) {
+                Toggle(L10n.t("Pedir permissões na notch", "Ask for permissions in the notch"), isOn: $preferences.permissionCards)
+                Text(L10n.t("Permitir ou negar ferramentas do Claude Code e do Codex sem ir ao terminal. Desligado, o agente pergunta no próprio terminal. "
+                            + "Se o Clawd on Desk também estiver aberto, desligue as bolhas de permissão dele para não receber o pedido duas vezes.",
+                            "Allow or deny Claude Code and Codex tools without going to the terminal. When off, the agent asks in its own terminal. "
+                            + "If Clawd on Desk is also open, turn off its permission bubbles so you don't get each request twice."))
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Abrir a notch quando um agente pedir atenção", isOn: $preferences.expandOnAttention)
+                Toggle(L10n.t("Abrir a notch quando um agente pedir atenção", "Open the notch when an agent needs attention"), isOn: $preferences.expandOnAttention)
             }
-            Section("Avisos") {
-                Toggle("Som ao concluir uma tarefa", isOn: $preferences.soundOnDone)
-                Toggle("Som ao pedir permissão", isOn: $preferences.soundOnAttention)
-                Toggle("Não perturbe", isOn: Binding(get: { preferences.doNotDisturb }, set: { agents.setDoNotDisturb($0) }))
-                Text("Não perturbe silencia os sons, não abre a notch e deixa as permissões no terminal.")
+            Section(L10n.t("Avisos", "Alerts")) {
+                Toggle(L10n.t("Som ao concluir uma tarefa", "Sound when a task finishes"), isOn: $preferences.soundOnDone)
+                Toggle(L10n.t("Som ao pedir permissão", "Sound when asking permission"), isOn: $preferences.soundOnAttention)
+                Toggle(L10n.t("Não perturbe", "Do Not Disturb"), isOn: Binding(get: { preferences.doNotDisturb }, set: { agents.setDoNotDisturb($0) }))
+                Text(L10n.t("Não perturbe silencia os sons, não abre a notch e deixa as permissões no terminal.", "Do Not Disturb mutes sounds, keeps the notch closed and leaves permissions in the terminal."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Mascote") {
+            Section(L10n.t("Mascote", "Mascot")) {
                 HStack(spacing: 16) {
                     ForEach([MascotMood.thinking, .typing, .juggling(2), .attention, .happy, .sleeping], id: \.self) { mood in
                         VStack(spacing: 2) {
@@ -241,11 +290,11 @@ private struct AgentSettingsView: View {
                 .padding(.vertical, 6)
                 .padding(.horizontal, 10)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 10))
-                Toggle("Mostrar o mascote na notch, mesmo recolhida", isOn: $preferences.mascotInNotch)
-                Toggle("Animar o mascote na notch", isOn: $preferences.animateInNotch)
+                Toggle(L10n.t("Mostrar o mascote na notch, mesmo recolhida", "Show the mascot in the notch, even when collapsed"), isOn: $preferences.mascotInNotch)
+                Toggle(L10n.t("Animar o mascote na notch", "Animate the mascot in the notch"), isOn: $preferences.animateInNotch)
                     .disabled(!preferences.mascotInNotch)
-                Toggle("Olhos seguem o cursor", isOn: $preferences.eyeTracking)
-                Picker("Cochilar depois de", selection: Binding(get: { preferences.sleepAfter }, set: { agents.setSleepAfter($0) })) {
+                Toggle(L10n.t("Olhos seguem o cursor", "Eyes follow the cursor"), isOn: $preferences.eyeTracking)
+                Picker(L10n.t("Cochilar depois de", "Nap after"), selection: Binding(get: { preferences.sleepAfter }, set: { agents.setSleepAfter($0) })) {
                     ForEach(AgentPreferences.sleepChoices, id: \.self) { seconds in
                         Text(seconds < 60 ? "\(Int(seconds)) s" : "\(Int(seconds / 60)) min").tag(seconds)
                     }
@@ -258,12 +307,12 @@ private struct AgentSettingsView: View {
 
     private func label(_ mood: MascotMood) -> String {
         switch mood {
-        case .thinking: "Pensando"
-        case .typing: "Trabalhando"
-        case .juggling: "Subagentes"
-        case .attention: "Atenção"
-        case .happy: "Concluído"
-        case .sleeping: "Dormindo"
+        case .thinking: L10n.t("Pensando", "Thinking")
+        case .typing: L10n.t("Trabalhando", "Working")
+        case .juggling: L10n.t("Subagentes", "Subagents")
+        case .attention: L10n.t("Atenção", "Attention")
+        case .happy: L10n.t("Concluído", "Done")
+        case .sleeping: L10n.t("Dormindo", "Sleeping")
         default: ""
         }
     }
@@ -274,13 +323,13 @@ private struct AgentSettingsView: View {
             HStack {
                 switch status {
                 case .installed:
-                    Label("Conectado", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.mint)
-                    Button("Desconectar") { agents.disconnect(agent) }
+                    Label(L10n.t("Conectado", "Connected"), systemImage: "checkmark.circle.fill").foregroundStyle(Palette.mint)
+                    Button(L10n.t("Desconectar", "Disconnect")) { agents.disconnect(agent) }
                 case .partial:
-                    Label("Incompleto", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
-                    Button("Reparar") { agents.connect(agent) }
+                    Label(L10n.t("Incompleto", "Incomplete"), systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                    Button(L10n.t("Reparar", "Repair")) { agents.connect(agent) }
                 case .notInstalled:
-                    Button("Conectar") { agents.connect(agent) }
+                    Button(L10n.t("Conectar", "Connect")) { agents.connect(agent) }
                         .disabled(!AgentHookSetup.isAgentPresent(agent))
                 }
             }
@@ -293,8 +342,8 @@ private struct AgentSettingsView: View {
     }
 
     private func detail(_ agent: AgentKind) -> String {
-        guard AgentHookSetup.isAgentPresent(agent) else { return "Não encontrado neste Mac" }
-        if agent == .codex, !AgentHookSetup.codexHooksEnabled { return "~/.codex/hooks.json · hooks desligados no config.toml" }
+        guard AgentHookSetup.isAgentPresent(agent) else { return L10n.t("Não encontrado neste Mac", "Not found on this Mac") }
+        if agent == .codex, !AgentHookSetup.codexHooksEnabled { return L10n.t("~/.codex/hooks.json · hooks desligados no config.toml", "~/.codex/hooks.json · hooks disabled in config.toml") }
         return agent == .claude ? "~/.claude/settings.json" : "~/.codex/hooks.json"
     }
 }
@@ -310,21 +359,21 @@ private struct FocusSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Sessão de foco") {
-                Picker("Duração", selection: Binding(get: { Int(timer.session.duration / 60) },
+            Section(L10n.t("Sessão de foco", "Focus session")) {
+                Picker(L10n.t("Duração", "Duration"), selection: Binding(get: { Int(timer.session.duration / 60) },
                                                      set: { timer.reset(minutes: $0) })) {
-                    ForEach([15, 25, 50], id: \.self) { Text("\($0) minutos").tag($0) }
+                    ForEach([15, 25, 50], id: \.self) { Text(L10n.t("\($0) minutos", "\($0) minutes")).tag($0) }
                     if ![15, 25, 50].contains(Int(timer.session.duration / 60)) {
-                        Text("\(Int(timer.session.duration / 60)) minutos").tag(Int(timer.session.duration / 60))
+                        Text(L10n.t("\(Int(timer.session.duration / 60)) minutos", "\(Int(timer.session.duration / 60)) minutes")).tag(Int(timer.session.duration / 60))
                     }
                 }
                 .disabled(timer.isRunning)
-                Toggle("Som ao concluir", isOn: $preferences.focusSound)
-                LabeledContent("Sessões concluídas hoje", value: "\(timer.completedToday)")
+                Toggle(L10n.t("Som ao concluir", "Sound when finished"), isOn: $preferences.focusSound)
+                LabeledContent(L10n.t("Sessões concluídas hoje", "Sessions completed today"), value: "\(timer.completedToday)")
             }
-            Section("Energia") {
-                Toggle("Manter o Mac acordado", isOn: Binding(get: { power.keepingAwake }, set: { _ in power.toggleAwake() }))
-                Text("Evita o repouso automático enquanto o Nimbo estiver aberto. Fechar a tampa ou escolher Repousar continua funcionando.")
+            Section(L10n.t("Energia", "Power")) {
+                Toggle(L10n.t("Manter o Mac acordado", "Keep the Mac awake"), isOn: Binding(get: { power.keepingAwake }, set: { _ in power.toggleAwake() }))
+                Text(L10n.t("Evita o repouso automático enquanto o Nimbo estiver aberto. Fechar a tampa ou escolher Repousar continua funcionando.", "Prevents automatic sleep while Nimbo is open. Closing the lid or choosing Sleep still works."))
                     .font(.caption).foregroundStyle(.secondary)
                 if let error = power.error { Text(error).font(.caption).foregroundStyle(.orange) }
             }
@@ -341,19 +390,21 @@ private struct MusicSettingsView: View {
     var body: some View {
         Form {
             Section("Player") {
-                Picker("Player principal", selection: Binding(get: { music.player }, set: { music.select($0) })) {
+                Picker(L10n.t("Player principal", "Main player"), selection: Binding(get: { music.player }, set: { music.select($0) })) {
                     ForEach(MusicPlayer.allCases) { Text($0.name).tag($0) }
                 }
-                LabeledContent("Estado") {
-                    if !music.isRunning { Text("\(music.player.name) fechado").foregroundStyle(.secondary) }
-                    else if music.isAuthorized { Text("Conectado").foregroundStyle(.secondary) }
-                    else { Button("Conectar") { Task { await music.connect() } }.disabled(music.isBusy) }
+                LabeledContent(L10n.t("Estado", "Status")) {
+                    if !music.isRunning { Text(L10n.t("\(music.player.name) fechado", "\(music.player.name) is closed")).foregroundStyle(.secondary) }
+                    else if music.isAuthorized { Text(L10n.t("Conectado", "Connected")).foregroundStyle(.secondary) }
+                    else { Button(L10n.t("Conectar", "Connect")) { Task { await music.connect() } }.disabled(music.isBusy) }
                 }
                 if let message = music.message { Text(message).font(.caption).foregroundStyle(.orange) }
             }
             Section {
-                Text("O Nimbo usa a permissão de Automação do macOS para ler a faixa e enviar play/pause. "
-                     + "Ele nunca abre o player nem inicia a reprodução sozinho.")
+                Text(L10n.t("O Nimbo usa a permissão de Automação do macOS para ler a faixa e enviar play/pause. "
+                            + "Ele nunca abre o player nem inicia a reprodução sozinho.",
+                            "Nimbo uses the macOS Automation permission to read the track and send play/pause. "
+                            + "It never opens the player or starts playback on its own."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -368,18 +419,18 @@ private struct WeatherSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Local") {
-                LabeledContent("Cidade", value: "\(WeatherService.city), \(WeatherService.region)")
-                LabeledContent("Atualização", value: "A cada 20 minutos")
+            Section(L10n.t("Local", "Location")) {
+                LabeledContent(L10n.t("Cidade", "City"), value: "\(WeatherService.city), \(WeatherService.region)")
+                LabeledContent(L10n.t("Atualização", "Updates"), value: L10n.t("A cada 20 minutos", "Every 20 minutes"))
                 if let updated = weather.updatedAt {
-                    LabeledContent("Última atualização") { Text(updated, style: .relative) }
+                    LabeledContent(L10n.t("Última atualização", "Last updated")) { Text(updated, style: .relative) }
                 }
-                Button(weather.isLoading ? "Atualizando…" : "Atualizar agora") { Task { await weather.refresh(force: true) } }
+                Button(weather.isLoading ? L10n.t("Atualizando…", "Updating…") : L10n.t("Atualizar agora", "Update now")) { Task { await weather.refresh(force: true) } }
                     .disabled(weather.isLoading)
                 if let error = weather.error { Text(error).font(.caption).foregroundStyle(.orange) }
             }
             Section {
-                Text("Dados do Open-Meteo (CC BY 4.0), com coordenadas fixas. O Nimbo não pede a sua localização.")
+                Text(L10n.t("Dados do Open-Meteo (CC BY 4.0), com coordenadas fixas. O Nimbo não pede a sua localização.", "Data from Open-Meteo (CC BY 4.0) with fixed coordinates. Nimbo doesn't ask for your location."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -401,10 +452,10 @@ private struct AboutView: View {
                 .padding(16)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
             Text("Nimbo").font(.system(size: 22, weight: .semibold, design: .rounded))
-            Text("Versão \(version)").foregroundStyle(.secondary)
-            Text("Uma notch mais tranquila para o Mac. Local, sem conta e sem telemetria.")
+            Text(L10n.t("Versão \(version)", "Version \(version)")).foregroundStyle(.secondary)
+            Text(L10n.t("Uma notch mais tranquila para o Mac. Local, sem conta e sem telemetria.", "A calmer notch for your Mac. Local, no account, no telemetry."))
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Text("Volume por app baseado no projeto volume_mixer. Acompanhamento de agentes inspirado no Clawd on Desk, com mascote e código próprios.")
+            Text(L10n.t("Volume por app baseado no projeto volume_mixer. Acompanhamento de agentes inspirado no Clawd on Desk, com mascote e código próprios.", "Per-app volume based on the volume_mixer project. Agent tracking inspired by Clawd on Desk, with its own mascot and code."))
                 .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

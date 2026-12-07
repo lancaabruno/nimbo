@@ -12,8 +12,8 @@ enum AgentHookSetup {
 
         var errorDescription: String? {
             switch self {
-            case .unreadable(let path): "Não consegui ler \(path). O arquivo não foi alterado."
-            case .writeFailed(let path): "Não consegui salvar \(path)."
+            case .unreadable(let path): L10n.t("Não consegui ler \(path). O arquivo não foi alterado.", "Couldn't read \(path). The file wasn't changed.")
+            case .writeFailed(let path): L10n.t("Não consegui salvar \(path).", "Couldn't save \(path).")
             }
         }
     }

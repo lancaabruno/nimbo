@@ -49,7 +49,7 @@ final class WeatherService {
         } catch is CancellationError {
             return
         } catch {
-            self.error = forecast == nil ? "Sem conexão com o clima. Tente novamente." : "Sem conexão. Exibindo a última previsão."
+            self.error = forecast == nil ? L10n.t("Sem conexão com o clima. Tente novamente.", "Can't reach the weather service. Try again.") : L10n.t("Sem conexão. Exibindo a última previsão.", "Offline. Showing the last forecast.")
         }
     }
 

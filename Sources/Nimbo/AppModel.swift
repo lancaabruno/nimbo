@@ -17,6 +17,18 @@ enum NotchTab: String, CaseIterable {
         case .notes: "note.text"
         }
     }
+    /// O rawValue fica em português porque é salvo nas preferências.
+    var title: String {
+        switch self {
+        case .focus: L10n.t("Foco", "Focus")
+        case .weather: L10n.t("Clima", "Weather")
+        case .music: L10n.t("Música", "Music")
+        case .volume: "Volume"
+        case .agents: L10n.t("Agentes", "Agents")
+        case .files: L10n.t("Arquivos", "Files")
+        case .notes: L10n.t("Notas", "Notes")
+        }
+    }
 }
 
 @MainActor @Observable

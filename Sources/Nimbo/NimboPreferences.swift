@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import ServiceManagement
+import NimboCore
 
 /// Preferências gerais do Nimbo (as de cada recurso ficam no próprio serviço).
 @MainActor @Observable
@@ -13,6 +14,27 @@ final class NimboPreferences {
     var startTab: String { didSet { UserDefaults.standard.set(startTab, forKey: "general.startTab") } }
     var focusSound: Bool { didSet { UserDefaults.standard.set(focusSound, forKey: "focus.sound") } }
     var showTagline: Bool { didSet { UserDefaults.standard.set(showTagline, forKey: "general.showTagline") } }
+    /// Idioma escolhido; `nil` segue o idioma do macOS.
+    var languageChoice: AppLanguage? {
+        didSet {
+            UserDefaults.standard.set(languageChoice?.rawValue, forKey: "general.language")
+            L10n.current = language
+            onLanguageChange?()
+        }
+    }
+    var language: AppLanguage { languageChoice ?? AppLanguage.preferred() }
+    @ObservationIgnored var onLanguageChange: (() -> Void)?
+    /// Tela do Nimbo: `NimboDisplay.automatic`, `NimboDisplay.primary` ou o UUID de uma tela.
+    var display: String {
+        didSet {
+            UserDefaults.standard.set(display, forKey: "general.display")
+            NimboDisplay.choice = display
+            onDisplayChange?()
+        }
+    }
+    /// Telas conectadas, atualizadas quando o macOS muda a configuração de monitores.
+    private(set) var connectedDisplays: [NimboDisplay.Option] = []
+    @ObservationIgnored var onDisplayChange: (() -> Void)?
     private(set) var launchAtLoginStatus: SMAppService.Status = .notRegistered
     private(set) var launchAtLoginError: String?
 
@@ -27,6 +49,11 @@ final class NimboPreferences {
         startTab = d.string(forKey: "general.startTab") ?? ""
         focusSound = d.object(forKey: "focus.sound") as? Bool ?? true
         showTagline = d.object(forKey: "general.showTagline") as? Bool ?? true
+        languageChoice = d.string(forKey: "general.language").flatMap(AppLanguage.init(rawValue:))
+        display = d.string(forKey: "general.display") ?? NimboDisplay.automatic
+        L10n.current = languageChoice ?? AppLanguage.preferred()
+        NimboDisplay.choice = display
+        refreshDisplays()
         refreshLaunchAtLogin()
     }
 
@@ -37,12 +64,17 @@ final class NimboPreferences {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             launchAtLoginError = nil
         } catch {
-            launchAtLoginError = "O macOS não aceitou o pedido. Instale o Nimbo na pasta Aplicativos e tente de novo."
+            launchAtLoginError = L10n.t("O macOS não aceitou o pedido. Instale o Nimbo na pasta Aplicativos e tente de novo.", "macOS didn't accept the request. Install Nimbo in the Applications folder and try again.")
         }
         refreshLaunchAtLogin()
     }
 
     func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
+
+    func refreshDisplays() {
+        let displays = NimboDisplay.connected
+        if displays != connectedDisplays { connectedDisplays = displays }
+    }
 
     func refreshLaunchAtLogin() { launchAtLoginStatus = SMAppService.mainApp.status }
 }

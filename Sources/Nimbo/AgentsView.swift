@@ -25,7 +25,7 @@ struct AgentsView: View {
                        tracksPointer: agents.preferences.eyeTracking)
                 .contentShape(Rectangle())
                 .onTapGesture { agents.poke() }
-                .help("Clique para cutucar")
+                .help(L10n.t("Clique para cutucar", "Click to poke"))
             Text(agents.statusLine)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(agents.permissions.isEmpty ? Palette.muted : .orange)
@@ -35,13 +35,13 @@ struct AgentsView: View {
             Button {
                 agents.setDoNotDisturb(!agents.preferences.doNotDisturb)
             } label: {
-                Label(agents.preferences.doNotDisturb ? "Não perturbe" : "Avisos ligados",
+                Label(agents.preferences.doNotDisturb ? L10n.t("Não perturbe", "Do Not Disturb") : L10n.t("Avisos ligados", "Alerts on"),
                       systemImage: agents.preferences.doNotDisturb ? "moon.fill" : "bell")
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(agents.preferences.doNotDisturb ? Palette.mint : Palette.muted)
             }
             .buttonStyle(.plain)
-            .help("Não perturbe: sem sons, sem abrir a notch e permissões ficam no terminal")
+            .help(L10n.t("Não perturbe: sem sons, sem abrir a notch e permissões ficam no terminal", "Do Not Disturb: no sounds, the notch stays closed and permissions stay in the terminal"))
         }
         .padding(10)
         .frame(width: compact ? 128 : 150)
@@ -51,15 +51,15 @@ struct AgentsView: View {
 
     @ViewBuilder private var sessionList: some View {
         if !agents.preferences.isEnabled {
-            emptyState(icon: "powersleep", title: "Agentes desligados",
-                       detail: "Ligue em Ajustes → Agentes para acompanhar o Claude Code e o Codex.")
+            emptyState(icon: "powersleep", title: L10n.t("Agentes desligados", "Agents off"),
+                       detail: L10n.t("Ligue em Ajustes → Agentes para acompanhar o Claude Code e o Codex.", "Turn on in Settings → Agents to track Claude Code and Codex."))
         } else if case .failed(let message) = agents.serverState {
-            emptyState(icon: "exclamationmark.triangle", title: "Servidor local parado", detail: message)
+            emptyState(icon: "exclamationmark.triangle", title: L10n.t("Servidor local parado", "Local server stopped"), detail: message)
         } else if agents.sessions.isEmpty {
-            emptyState(icon: "sparkles", title: "Nenhuma sessão agora",
+            emptyState(icon: "sparkles", title: L10n.t("Nenhuma sessão agora", "No sessions right now"),
                        detail: agents.hookStatus.values.contains(.installed)
-                       ? "Inicie o Claude Code ou o Codex e o mascote acompanha."
-                       : "Conecte o Claude Code ou o Codex em Ajustes → Agentes.")
+                       ? L10n.t("Inicie o Claude Code ou o Codex e o mascote acompanha.", "Start Claude Code or Codex and the mascot follows along.")
+                       : L10n.t("Conecte o Claude Code ou o Codex em Ajustes → Agentes.", "Connect Claude Code or Codex in Settings → Agents."))
         } else {
             ScrollView {
                 LazyVStack(spacing: 5) {
@@ -76,7 +76,7 @@ struct AgentsView: View {
             Text(title).font(.system(size: 12, weight: .medium))
             Text(detail).font(.system(size: 10)).foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            Button("Abrir Ajustes", action: openSettings)
+            Button(L10n.t("Abrir Ajustes", "Open Settings"), action: openSettings)
                 .buttonStyle(.plain).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.mint)
         }
         .padding(12)
@@ -143,8 +143,8 @@ private struct SessionRow: View {
             }
             .buttonStyle(.plain)
             .disabled(session.processID == nil)
-            .help("Ir para o terminal desta sessão")
-            .accessibilityLabel("Ir para o terminal de \(session.displayName)")
+            .help(L10n.t("Ir para o terminal desta sessão", "Go to this session's terminal"))
+            .accessibilityLabel(L10n.t("Ir para o terminal de \(session.displayName)", "Go to the terminal for \(session.displayName)"))
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .panelCard(cornerRadius: 10)
@@ -167,7 +167,7 @@ struct PermissionCard: View {
                 Spacer(minLength: 4)
                 if remaining > 0 {
                     Text("+\(remaining)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.orange)
-                        .help("Outros pedidos esperando")
+                        .help(L10n.t("Outros pedidos esperando", "Other requests waiting"))
                 }
                 Text(permission.summary.tool)
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -187,21 +187,21 @@ struct PermissionCard: View {
             }
             HStack(spacing: 6) {
                 Button { agents.decide(permission.id, allow: true) } label: {
-                    Text("Permitir").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
+                    Text(L10n.t("Permitir", "Allow")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .background(Palette.mint, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .keyboardShortcut(.defaultAction)
                 Button { agents.decide(permission.id, allow: false) } label: {
-                    Text("Negar").font(.system(size: 11, weight: .semibold))
+                    Text(L10n.t("Negar", "Deny")).font(.system(size: 11, weight: .semibold))
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(white: 0.3)))
                 }
                 Button { agents.decide(permission.id, allow: nil); agents.focusTerminal(for: permission) } label: {
-                    Label("No terminal", systemImage: "terminal").font(.system(size: 10))
+                    Label(L10n.t("No terminal", "In terminal"), systemImage: "terminal").font(.system(size: 10))
                         .foregroundStyle(Palette.muted).frame(height: 26)
                 }
-                .help("Deixar o agente perguntar no próprio terminal")
+                .help(L10n.t("Deixar o agente perguntar no próprio terminal", "Let the agent ask in its own terminal"))
             }
             .buttonStyle(.plain)
         }
@@ -209,7 +209,7 @@ struct PermissionCard: View {
         .background(Color(red: 0.2, green: 0.13, blue: 0.05).opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.45), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Pedido de permissão de \(permission.agent.displayName): \(permission.summary.tool)")
+        .accessibilityLabel(L10n.t("Pedido de permissão de \(permission.agent.displayName): \(permission.summary.tool)", "Permission request from \(permission.agent.displayName): \(permission.summary.tool)"))
     }
 }
 
@@ -251,26 +251,26 @@ struct QuestionCard: View {
                 Spacer(minLength: 4)
                 if remaining > 0 {
                     Text("+\(remaining)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.orange)
-                        .help("Outros pedidos esperando")
+                        .help(L10n.t("Outros pedidos esperando", "Other requests waiting"))
                 }
-                Text("Pergunta").font(.system(size: 9, weight: .semibold))
+                Text(L10n.t("Pergunta", "Question")).font(.system(size: 9, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color(white: 0.16), in: Capsule())
             }
             ForEach(questions) { question in questionView(question) }
             HStack(spacing: 6) {
                 Button { agents.answer(permission.id, answers: Dictionary(uniqueKeysWithValues: questions.map { ($0.question, answer(for: $0)) })) } label: {
-                    Text("Responder").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
+                    Text(L10n.t("Responder", "Answer")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .background(Palette.mint.opacity(isComplete ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 8))
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isComplete)
                 Button { agents.decide(permission.id, allow: nil); agents.focusTerminal(for: permission) } label: {
-                    Label("No terminal", systemImage: "terminal").font(.system(size: 10))
+                    Label(L10n.t("No terminal", "In terminal"), systemImage: "terminal").font(.system(size: 10))
                         .foregroundStyle(Palette.muted).frame(height: 26)
                 }
-                .help("Responder no próprio terminal do agente")
+                .help(L10n.t("Responder no próprio terminal do agente", "Answer in the agent's own terminal"))
             }
             .buttonStyle(.plain)
         }
@@ -278,7 +278,7 @@ struct QuestionCard: View {
         .background(Color(red: 0.05, green: 0.18, blue: 0.15).opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.mint.opacity(0.45), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Pergunta de \(permission.agent.displayName)")
+        .accessibilityLabel(L10n.t("Pergunta de \(permission.agent.displayName)", "Question from \(permission.agent.displayName)"))
     }
 
     private func questionView(_ question: AgentQuestion) -> some View {
@@ -288,7 +288,7 @@ struct QuestionCard: View {
                     Text(question.header.uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.mint)
                 }
                 if question.multiSelect {
-                    Text("várias opções").font(.system(size: 8)).foregroundStyle(Palette.muted)
+                    Text(L10n.t("várias opções", "multiple choice")).font(.system(size: 8)).foregroundStyle(Palette.muted)
                 }
             }
             Text(question.question).font(.system(size: 11, weight: .medium))
@@ -318,7 +318,7 @@ struct QuestionCard: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
-            TextField("Outra resposta…", text: Binding(
+            TextField(L10n.t("Outra resposta…", "Other answer…"), text: Binding(
                 get: { other[question.question, default: ""] },
                 set: { text in
                     other[question.question] = text
@@ -350,9 +350,9 @@ struct PromptCard: View {
                 Spacer(minLength: 4)
                 if remaining > 0 {
                     Text("+\(remaining)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.orange)
-                        .help("Outras sessões esperando você")
+                        .help(L10n.t("Outras sessões esperando você", "Other sessions waiting for you"))
                 }
-                Text(prompt.kind == .nextStep ? "Precisa de você" : "Precisa da sua resposta")
+                Text(prompt.kind == .nextStep ? L10n.t("Precisa de você", "Needs you") : L10n.t("Precisa da sua resposta", "Needs your answer"))
                     .font(.system(size: 9, weight: .semibold)).foregroundStyle(.orange)
             }
             Text(prompt.message)
@@ -361,25 +361,25 @@ struct PromptCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             if !prompt.options.isEmpty {
-                (Text("Opções no \(session.agent == .claude ? "Claude" : "agente"): ").foregroundStyle(Palette.muted)
+                (Text(session.agent == .claude ? L10n.t("Opções no Claude: ", "Options in Claude: ") : L10n.t("Opções no agente: ", "Options in the agent: ")).foregroundStyle(Palette.muted)
                  + Text(prompt.options.joined(separator: " · ")))
                     .font(.system(size: 10))
                     .lineLimit(2)
             }
             HStack(spacing: 6) {
                 Button { agents.openAgent(session) } label: {
-                    Label(session.agent == .claude ? "Ir para o Claude" : "Ir para o agente", systemImage: "arrow.up.forward.app")
+                    Label(session.agent == .claude ? L10n.t("Ir para o Claude", "Go to Claude") : L10n.t("Ir para o agente", "Go to the agent"), systemImage: "arrow.up.forward.app")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .background(Palette.mint, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .keyboardShortcut(.defaultAction)
                 Button { agents.dismissPrompt(session) } label: {
-                    Text("Dispensar").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                    Text(L10n.t("Dispensar", "Dismiss")).font(.system(size: 10)).foregroundStyle(Palette.muted)
                         .padding(.horizontal, 10).frame(height: 26)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(white: 0.3)))
                 }
-                .help("Esconder este aviso; a pergunta continua no app do agente")
+                .help(L10n.t("Esconder este aviso; a pergunta continua no app do agente", "Hide this notice; the question stays in the agent's app"))
             }
             .buttonStyle(.plain)
         }
@@ -387,6 +387,6 @@ struct PromptCard: View {
         .background(Color(red: 0.2, green: 0.13, blue: 0.05).opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.45), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(session.agent.displayName) precisa de você: \(prompt.message)")
+        .accessibilityLabel(L10n.t("\(session.agent.displayName) precisa de você: \(prompt.message)", "\(session.agent.displayName) needs you: \(prompt.message)"))
     }
 }

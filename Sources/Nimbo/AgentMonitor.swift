@@ -111,11 +111,11 @@ final class AgentMonitor {
     var isPoked: Bool { pokedAt.map { now.timeIntervalSince($0) < 0.8 } ?? false }
 
     var statusLine: String {
-        if preferences.doNotDisturb { return "Não perturbe ativo" }
+        if preferences.doNotDisturb { return L10n.t("Não perturbe ativo", "Do Not Disturb on") }
         if let activity = tracker.dominantActivity { return activity.label }
         switch mood {
-        case .sleeping: return "Cochilando. Nenhum agente ativo."
-        default: return "Nenhum agente ativo agora."
+        case .sleeping: return L10n.t("Cochilando. Nenhum agente ativo.", "Napping. No active agents.")
+        default: return L10n.t("Nenhum agente ativo agora.", "No active agents right now.")
         }
     }
 
@@ -216,8 +216,8 @@ final class AgentMonitor {
         do {
             try AgentHookSetup.install(agent)
             setupMessage = agent == .codex && !AgentHookSetup.codexHooksEnabled
-                ? "Hooks do Codex instalados. Ative-os com [features] hooks = true em ~/.codex/config.toml."
-                : "\(agent.displayName) conectado. Sessões novas já aparecem no Nimbo."
+                ? L10n.t("Hooks do Codex instalados. Ative-os com [features] hooks = true em ~/.codex/config.toml.", "Codex hooks installed. Enable them with [features] hooks = true in ~/.codex/config.toml.")
+                : L10n.t("\(agent.displayName) conectado. Sessões novas já aparecem no Nimbo.", "\(agent.displayName) connected. New sessions now show up in Nimbo.")
         } catch {
             setupMessage = error.localizedDescription
         }
@@ -227,7 +227,7 @@ final class AgentMonitor {
     func disconnect(_ agent: AgentKind) {
         do {
             try AgentHookSetup.uninstall(agent)
-            setupMessage = "\(agent.displayName) desconectado do Nimbo."
+            setupMessage = L10n.t("\(agent.displayName) desconectado do Nimbo.", "\(agent.displayName) disconnected from Nimbo.")
         } catch {
             setupMessage = error.localizedDescription
         }
