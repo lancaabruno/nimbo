@@ -26,6 +26,7 @@ final class PanelController {
     private var localMouseMonitor: Any?
     private var pointerInside: Bool?
     private var isPresented = false
+    private var followTimer: Timer?
 
     init(model: AppModel) {
         self.model = model
@@ -59,9 +60,7 @@ final class PanelController {
         }
     }
 
-    private var targetScreen: NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
-    }
+    private var targetScreen: NSScreen? { NimboDisplay.target }
 
     func layout() {
         stopAnimation()
@@ -78,6 +77,40 @@ final class PanelController {
         render(width: model.targetWidth, height: model.targetHeight)
     }
 
+    /// Leva o Nimbo para a tela escolhida nos Ajustes.
+    func moveToChosenDisplay() {
+        if NimboDisplay.choice != NimboDisplay.followPointer { NimboDisplay.followedID = nil }
+        updateFollowing()
+        layout()
+        fullscreenMonitor?.refreshAndSettle()
+    }
+
+    /// No modo "seguir o mouse", confere a tela do cursor duas vezes por segundo (barato, sem monitor de eventos).
+    private func updateFollowing() {
+        guard isPresented, NimboDisplay.choice == NimboDisplay.followPointer else {
+            followTimer?.invalidate()
+            followTimer = nil
+            return
+        }
+        followPointer()
+        guard followTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followPointer() }
+        }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        followTimer = timer
+    }
+
+    /// Muda de tela só com a notch recolhida, para o painel aberto não fugir do cursor.
+    private func followPointer() {
+        guard !model.isExpanded, !model.isAnimating,
+              let screen = NimboDisplay.pointerScreen, let id = NimboDisplay.identifier(of: screen),
+              id != NimboDisplay.followedID else { return }
+        NimboDisplay.followedID = id
+        layout()
+        fullscreenMonitor?.refreshAndSettle()
+    }
 
     private func render(width: CGFloat, height: CGFloat) {
         guard let screen = targetScreen else { return }
@@ -142,6 +175,7 @@ final class PanelController {
         if !model.isAnimating { layout() }
         fullscreenMonitor?.resume()
         updateMouseMonitoring()
+        updateFollowing()
         panel.orderFrontRegardless()
         if activate { panel.makeKeyAndOrderFront(nil) }
     }
@@ -151,6 +185,7 @@ final class PanelController {
         stopAnimation()
         fullscreenMonitor?.suspend()
         removeMouseMonitoring()
+        updateFollowing()
         panel.orderOut(nil)
     }
 
@@ -194,6 +229,8 @@ final class PanelController {
         stopAnimation()
         fullscreenMonitor?.stop()
         removeMouseMonitoring()
+        followTimer?.invalidate()
+        followTimer = nil
     }
 
     func open() {

@@ -24,6 +24,17 @@ final class NimboPreferences {
     }
     var language: AppLanguage { languageChoice ?? AppLanguage.preferred() }
     @ObservationIgnored var onLanguageChange: (() -> Void)?
+    /// Tela do Nimbo: `NimboDisplay.automatic`, `NimboDisplay.primary` ou o UUID de uma tela.
+    var display: String {
+        didSet {
+            UserDefaults.standard.set(display, forKey: "general.display")
+            NimboDisplay.choice = display
+            onDisplayChange?()
+        }
+    }
+    /// Telas conectadas, atualizadas quando o macOS muda a configuração de monitores.
+    private(set) var connectedDisplays: [NimboDisplay.Option] = []
+    @ObservationIgnored var onDisplayChange: (() -> Void)?
     private(set) var launchAtLoginStatus: SMAppService.Status = .notRegistered
     private(set) var launchAtLoginError: String?
 
@@ -39,7 +50,10 @@ final class NimboPreferences {
         focusSound = d.object(forKey: "focus.sound") as? Bool ?? true
         showTagline = d.object(forKey: "general.showTagline") as? Bool ?? true
         languageChoice = d.string(forKey: "general.language").flatMap(AppLanguage.init(rawValue:))
+        display = d.string(forKey: "general.display") ?? NimboDisplay.automatic
         L10n.current = languageChoice ?? AppLanguage.preferred()
+        NimboDisplay.choice = display
+        refreshDisplays()
         refreshLaunchAtLogin()
     }
 
@@ -56,6 +70,11 @@ final class NimboPreferences {
     }
 
     func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
+
+    func refreshDisplays() {
+        let displays = NimboDisplay.connected
+        if displays != connectedDisplays { connectedDisplays = displays }
+    }
 
     func refreshLaunchAtLogin() { launchAtLoginStatus = SMAppService.mainApp.status }
 }

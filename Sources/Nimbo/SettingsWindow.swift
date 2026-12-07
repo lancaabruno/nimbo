@@ -60,6 +60,7 @@ final class SettingsWindowController {
         window?.title = L10n.t("Ajustes do Nimbo", "Nimbo Settings")
         model.agents.refreshHookStatus()
         model.preferences.refreshLaunchAtLogin()
+        model.preferences.refreshDisplays()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
@@ -132,6 +133,28 @@ private struct GeneralSettings: View {
                 if let error = preferences.launchAtLoginError {
                     Text(error).font(.caption).foregroundStyle(.orange)
                 }
+            }
+            Section(L10n.t("Tela", "Display")) {
+                Picker(L10n.t("Mostrar o Nimbo em", "Show Nimbo on"), selection: $preferences.display) {
+                    Text(L10n.t("Automático (tela com notch)", "Automatic (screen with notch)")).tag(NimboDisplay.automatic)
+                    Text(L10n.t("Tela principal (barra de menus)", "Main display (menu bar)")).tag(NimboDisplay.primary)
+                    Text(L10n.t("Todas as telas (segue o mouse)", "All displays (follows the mouse)")).tag(NimboDisplay.followPointer)
+                    Divider()
+                    ForEach(preferences.connectedDisplays) { display in
+                        Text(display.hasNotch ? L10n.t("\(display.name) (com notch)", "\(display.name) (with notch)") : display.name)
+                            .tag(display.id)
+                    }
+                    if ![NimboDisplay.automatic, NimboDisplay.primary, NimboDisplay.followPointer].contains(preferences.display),
+                       !preferences.connectedDisplays.contains(where: { $0.id == preferences.display }) {
+                        Text(L10n.t("Tela desconectada", "Disconnected display")).tag(preferences.display)
+                    }
+                }
+                Text(preferences.display == NimboDisplay.followPointer
+                     ? L10n.t("O Nimbo vai para a tela onde está o mouse quando a notch está recolhida.",
+                              "Nimbo moves to the display with the mouse pointer while the notch is collapsed.")
+                     : L10n.t("Se a tela escolhida for desconectada, o Nimbo volta para o automático e retorna quando ela for reconectada.",
+                              "If the chosen display is disconnected, Nimbo falls back to automatic and returns when it's reconnected."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Notch") {
                 Toggle(L10n.t("Abrir ao passar o mouse", "Open on hover"), isOn: $preferences.hoverToExpand)

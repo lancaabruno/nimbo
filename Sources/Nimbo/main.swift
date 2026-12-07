@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.preferences.onLanguageChange = { [weak self] in
             self?.installApplicationMenu()
         }
+        model.preferences.onDisplayChange = { [weak self] in self?.controller.moveToChosenDisplay() }
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let workspace = NSWorkspace.shared.notificationCenter
@@ -121,7 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { settings.show(.general) }
     @objc private func toggleQuiet() { model.agents.setDoNotDisturb(!model.agents.preferences.doNotDisturb) }
     @objc private func quit() { NSApp.terminate(nil) }
-    @objc private func screensChanged() { controller.layout() }
+    @objc private func screensChanged() {
+        model.preferences.refreshDisplays()
+        controller.moveToChosenDisplay()
+    }
     @objc private func hide() { controller.hide() }
     @objc private func didWake() {
         model.focus.refresh()

@@ -44,8 +44,7 @@ struct MascotView: View {
 
     /// Direção do cursor em relação ao topo central da tela da notch (onde o mascote fica).
     @MainActor private static func pointerLook() -> CGVector {
-        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
-        guard let frame = screen?.frame else { return .zero }
+        guard let frame = NimboDisplay.target?.frame else { return .zero }
         let mouse = NSEvent.mouseLocation
         let dx = mouse.x - frame.midX
         let dy = (frame.maxY - 140) - mouse.y
