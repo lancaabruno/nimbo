@@ -108,7 +108,7 @@ struct SettingsView: View {
         case .volume: MixerSettingsView(model: model.mixer)
         case .weather: WeatherSettingsView(weather: model.weather)
         case .updates: UpdateSettingsView(updater: model.updater)
-        case .about: AboutView()
+        case .about: AboutView(openWelcome: { model.openWelcome?() })
         }
     }
 }
@@ -719,6 +719,8 @@ private struct UpdateSettingsView: View {
 // MARK: - Sobre
 
 private struct AboutView: View {
+    var openWelcome: () -> Void
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "0"))"
@@ -735,6 +737,8 @@ private struct AboutView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text(L10n.t("Volume por app baseado no projeto volume_mixer. Acompanhamento de agentes inspirado no Clawd on Desk, com mascote e código próprios.", "Per-app volume based on the volume_mixer project. Agent tracking inspired by Clawd on Desk, with its own mascot and code."))
                 .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
+            Button(L10n.t("Ver as boas-vindas de novo", "Show the Welcome Tour")) { openWelcome() }
+                .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(30)
