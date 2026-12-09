@@ -170,26 +170,44 @@ struct OnboardingView: View {
 // MARK: - Liquid Glass
 
 /// Liquid Glass no macOS 26 ou mais novo; antes disso, material translúcido com o mesmo desenho.
+/// As APIs de vidro só existem a partir do SDK do macOS 26 (Swift 6.2, Xcode 26): compilado
+/// com um SDK mais antigo (o CI, por exemplo), fica só o material.
 private extension View {
     @ViewBuilder func glassCard(cornerRadius: CGFloat, tint: Color? = nil) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             glassEffect(tint.map { Glass.regular.tint($0) } ?? .regular, in: shape)
         } else {
-            background((tint ?? .clear).opacity(0.5), in: shape)
-                .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.08)))
+            materialCard(shape, tint: tint)
         }
+        #else
+        materialCard(shape, tint: tint)
+        #endif
+    }
+
+    private func materialCard(_ shape: RoundedRectangle, tint: Color?) -> some View {
+        background((tint ?? .clear).opacity(0.5), in: shape)
+            .background(.regularMaterial, in: shape)
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.08)))
     }
 
     @ViewBuilder func glassButton(prominent: Bool) -> some View {
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             if prominent { buttonStyle(.glassProminent).controlSize(.large) }
             else { buttonStyle(.glass).controlSize(.large) }
         } else {
-            if prominent { buttonStyle(.borderedProminent).controlSize(.large) }
-            else { buttonStyle(.bordered).controlSize(.large) }
+            borderedButton(prominent: prominent)
         }
+        #else
+        borderedButton(prominent: prominent)
+        #endif
+    }
+
+    @ViewBuilder private func borderedButton(prominent: Bool) -> some View {
+        if prominent { buttonStyle(.borderedProminent).controlSize(.large) }
+        else { buttonStyle(.bordered).controlSize(.large) }
     }
 }
 
@@ -197,7 +215,11 @@ private extension View {
 private struct GlassGroup<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
+        #if compiler(>=6.2)
         if #available(macOS 26, *) { GlassEffectContainer(spacing: 12) { content } } else { content }
+        #else
+        content
+        #endif
     }
 }
 
@@ -520,6 +542,7 @@ private struct ReadyPage: View {
 
 // MARK: - Instalação
 
+@MainActor
 enum AppInstaller {
     private static let destination = URL(fileURLWithPath: "/Applications/Nimbo.app")
 
