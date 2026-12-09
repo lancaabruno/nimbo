@@ -48,12 +48,10 @@ final class UpdateService {
         return nil
     }
 
-    /// Há uma versão mais nova sem mudanças locais a perder.
+    /// A main está à frente desta cópia, sem mudanças locais a perder: só aí o Nimbo avisa sozinho.
+    /// Builds locais fora do GitHub ficam como `.unknown` e só atualizam pelo botão em Ajustes.
     var hasUpdate: Bool {
-        if case .available(_, let status) = state {
-            if case .localChanges = status { return false }
-            return true
-        }
+        if case .available(_, .available) = state { return true }
         return false
     }
 
