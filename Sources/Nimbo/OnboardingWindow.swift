@@ -48,7 +48,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 // MARK: - Páginas
 
 private enum OnboardingPage: Int, CaseIterable {
-    case welcome, personalize, notch, system, agents, permissions, ready
+    case welcome, personalize, layout, notch, system, agents, permissions, ready
 }
 
 struct OnboardingView: View {
@@ -87,6 +87,7 @@ struct OnboardingView: View {
         switch page {
         case .welcome: WelcomePage(accentInk: accentInk)
         case .personalize: PersonalizePage(preview: $previewAccent, accent: theme)
+        case .layout: LayoutPage(model: model, accentInk: accentInk)
         case .notch:
             FeaturePage(
                 hero: NotchPreview(left: .artwork, right: .wave),
@@ -326,6 +327,48 @@ private struct PersonalizePage: View {
     }
 }
 
+// MARK: - Arrumação
+
+private struct LayoutPage: View {
+    var model: AppModel
+    let accentInk: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.t("Do seu jeito", "Arrange it your way"))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                Text(L10n.t("Coloque as abas na ordem que preferir e esconda as que não usa. Tudo isso fica em Ajustes → Geral.",
+                            "Put the tabs in the order you like and hide the ones you don't use. It's all in Settings → General."))
+                    .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ScrollView(.vertical) {
+                TabArrangementEditor(model: model, dense: true)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            .scrollIndicators(.automatic)
+            .glassCard(cornerRadius: 20)
+            HStack(spacing: 14) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 18, weight: .medium)).foregroundStyle(accentInk)
+                    .frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.t("Redimensione pelo canto", "Resize from the corner"))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(L10n.t("Com o painel aberto, arraste um dos cantos de baixo para deixá-lo maior ou menor.",
+                                "With the panel open, drag either bottom corner to make it bigger or smaller."))
+                        .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .glassCard(cornerRadius: 20)
+        }
+        .padding(.horizontal, 44).padding(.top, 36).padding(.bottom, 8)
+    }
+}
+
 // MARK: - Recursos
 
 private struct FeaturePage<Hero: View>: View {
@@ -525,6 +568,7 @@ private struct ReadyPage: View {
             VStack(alignment: .leading, spacing: 10) {
                 tip("cursorarrow.motionlines", L10n.t("Passe o mouse na notch para abrir", "Hover over the notch to open it"))
                 tip("menubar.rectangle", L10n.t("O ícone na barra de menus tem Ajustes e atualizações", "The menu bar icon has Settings and updates"))
+                tip("arrow.up.left.and.arrow.down.right", L10n.t("Arraste um canto de baixo do painel para redimensionar", "Drag a bottom corner of the panel to resize it"))
                 tip("gearshape", L10n.t("⌘, com o painel aberto abre os Ajustes", "⌘, with the panel open opens Settings"))
             }
             Spacer(minLength: 0)

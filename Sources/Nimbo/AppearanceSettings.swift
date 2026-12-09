@@ -23,6 +23,22 @@ final class AppearanceSettings {
     var collapsedOpacity: Double {
         didSet { UserDefaults.standard.set(Self.clamp(collapsedOpacity), forKey: "appearance.collapsedOpacity") }
     }
+    /// Liquid Glass sob o painel aberto (macOS 26). A notch recolhida continua preta, colada à câmera.
+    var expandedGlass: Bool {
+        didSet {
+            UserDefaults.standard.set(expandedGlass, forKey: "appearance.expandedGlass")
+            // Com o fundo opaco o vidro não aparece: ao ligar, o preto vira uma tinta sobre o vidro.
+            if expandedGlass, !oldValue, expandedOpacity > Self.glassTintOpacity { expandedOpacity = Self.glassTintOpacity }
+        }
+    }
+
+    static let glassTintOpacity = 0.4
+    static var supportsGlass: Bool {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) { return true }
+        #endif
+        return false
+    }
 
     init() {
         let defaults = UserDefaults.standard
@@ -32,6 +48,7 @@ final class AppearanceSettings {
                                              to: NotchGeometry.heightRange, fallback: NotchGeometry.defaultHeight)
         expandedOpacity = Self.clamp((defaults.object(forKey: "appearance.expandedOpacity") as? NSNumber)?.doubleValue ?? 1)
         collapsedOpacity = Self.clamp((defaults.object(forKey: "appearance.collapsedOpacity") as? NSNumber)?.doubleValue ?? 1)
+        expandedGlass = defaults.bool(forKey: "appearance.expandedGlass")
     }
 
     private static func clamp(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 1 }
@@ -40,6 +57,7 @@ final class AppearanceSettings {
         expandedHeight = NotchGeometry.defaultHeight
     }
     func restore() {
+        expandedGlass = false
         expandedOpacity = 1
         collapsedOpacity = 1
         restoreDimensions()

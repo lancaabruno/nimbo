@@ -39,6 +39,7 @@ struct NotchView: View {
         case .music:
             let connect = model.music.isRunning && !model.music.isAuthorized && model.music.snapshot != nil
             return (model.music.message == nil ? 184 : 224) + (connect ? 34 : 0)
+        case .overview: return compact ? 220 : 236
         case .volume: return 176
         case .agents: return model.agents.preferredHeight
         case .files: return 190
@@ -51,6 +52,7 @@ struct NotchView: View {
         case .focus: FocusView(timer: model.focus, power: model.power, compact: compact)
         case .weather: WeatherView(weather: model.weather, compact: compact)
         case .music: MusicView(music: model.music)
+        case .overview: OverviewView(model: model, compact: compact)
         case .volume: MixerView(model: model.mixer)
         case .agents: AgentsView(agents: model.agents, compact: compact,
                                  openSettings: { model.openSettings?(.agents) })
@@ -72,7 +74,8 @@ struct NotchView: View {
                                    height: max(contentMinimumHeight, contentViewportHeight))
                     }
                     .frame(height: contentViewportHeight)
-                    footer
+                    // Espaço para as alças de redimensionar nos cantos.
+                    footer.padding(.horizontal, 12)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 12)
@@ -88,8 +91,10 @@ struct NotchView: View {
         .environment(\.locale, model.preferences.language.locale)
         .frame(width: model.presentationWidth, height: model.presentationHeight, alignment: .top)
         .background(NotchShape().fill(.black.opacity(surfaceOpacity)))
+        .background { glassSurface }
         .clipShape(NotchShape())
         .overlay(NotchShape().stroke(model.isDropTargeted ? Palette.accent : .clear, lineWidth: 1))
+        .overlay(alignment: .bottom) { resizeCorners }
         .contentShape(NotchShape())
         .environment(\.panelSurfaceOpacity, surfaceOpacity)
         .opacity(model.visibility)
@@ -112,6 +117,32 @@ struct NotchView: View {
         // A janela muda de tamanho antes de o SwiftUI aplicar o novo tamanho; centralizado, o conteúdo
         // antigo descia e deixava uma faixa vazia no topo durante a animação. Preso ao topo, não desce.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Alças nos dois cantos de baixo do painel aberto, dentro da curva da notch.
+    @ViewBuilder private var resizeCorners: some View {
+        if model.isExpanded, !model.isNimbus, model.revealProgress > 0.9 || model.isResizing {
+            HStack {
+                ResizeCorner(model: model, horizontalSign: -1)
+                Spacer()
+                ResizeCorner(model: model, horizontalSign: 1)
+            }
+            .padding(.horizontal, 13)
+            .padding(.bottom, 3)
+            .transition(.opacity)
+        }
+    }
+
+    /// Liquid Glass sob o preto, que vira tinta conforme a opacidade escolhida. Aparece junto com
+    /// a abertura: a notch recolhida continua preta, colada à câmera.
+    @ViewBuilder private var glassSurface: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *), model.appearance.expandedGlass, !reduceTransparency, model.revealProgress > 0.01 {
+            Color.clear
+                .glassEffect(.regular, in: NotchShape())
+                .opacity(model.revealProgress)
+        }
+        #endif
     }
 
     /// Nimbus: só a caixa da decisão do agente, medida para a notch crescer na medida certa.

@@ -98,13 +98,14 @@ public struct AccentTheme: Hashable, Identifiable, Sendable {
 
 /// Os mascotes que podem morar na notch.
 public enum MascotCharacter: String, CaseIterable, Identifiable, Sendable {
-    case nimbo, bittie, blake
+    case nimbo, bittie, blake, zen
     public var id: String { rawValue }
     public var name: String {
         switch self {
         case .nimbo: "Nimbo"
         case .bittie: "Bittie"
         case .blake: "Blake"
+        case .zen: "Zen"
         }
     }
     public var summary: String {
@@ -112,6 +113,7 @@ public enum MascotCharacter: String, CaseIterable, Identifiable, Sendable {
         case .nimbo: L10n.t("Uma nuvem pequena", "A little cloud")
         case .bittie: L10n.t("Um bichinho de 8 bits", "A little 8-bit critter")
         case .blake: L10n.t("Um robô calmo e sério", "A calm, serious robot")
+        case .zen: L10n.t("Um gato malhado e curioso", "A curious tabby cat")
         }
     }
 }

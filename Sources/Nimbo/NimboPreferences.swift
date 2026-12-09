@@ -11,6 +11,8 @@ final class NimboPreferences {
     /// Tempo com o mouse fora antes de recolher.
     var collapseDelay: Double { didSet { UserDefaults.standard.set(collapseDelay, forKey: "general.collapseDelay") } }
     var hiddenTabs: Set<String> { didSet { UserDefaults.standard.set(hiddenTabs.sorted(), forKey: "general.hiddenTabs") } }
+    /// Ordem das abas (nomes salvos); vazia é a ordem padrão.
+    var tabOrder: [String] { didSet { UserDefaults.standard.set(tabOrder, forKey: "general.tabOrder") } }
     var startTab: String { didSet { UserDefaults.standard.set(startTab, forKey: "general.startTab") } }
     var focusSound: Bool { didSet { UserDefaults.standard.set(focusSound, forKey: "focus.sound") } }
     var showTagline: Bool { didSet { UserDefaults.standard.set(showTagline, forKey: "general.showTagline") } }
@@ -57,6 +59,7 @@ final class NimboPreferences {
         let delay = d.double(forKey: "general.collapseDelay")
         collapseDelay = Self.collapseChoices.contains(delay) ? delay : 0.45
         hiddenTabs = Set(d.stringArray(forKey: "general.hiddenTabs") ?? [])
+        tabOrder = d.stringArray(forKey: "general.tabOrder") ?? []
         startTab = d.string(forKey: "general.startTab") ?? ""
         focusSound = d.object(forKey: "focus.sound") as? Bool ?? true
         showTagline = d.object(forKey: "general.showTagline") as? Bool ?? true
