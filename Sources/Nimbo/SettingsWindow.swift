@@ -101,7 +101,7 @@ struct SettingsView: View {
         case .music: MusicSettingsView(music: model.music)
         case .volume: MixerSettingsView(model: model.mixer)
         case .weather: WeatherSettingsView(weather: model.weather)
-        case .about: AboutView()
+        case .about: AboutView(updates: model.updates)
         }
     }
 }
@@ -514,6 +514,8 @@ private struct WeatherSettingsView: View {
 // MARK: - Sobre
 
 private struct AboutView: View {
+    @Bindable var updates: UpdateService
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "0"))"
@@ -530,8 +532,88 @@ private struct AboutView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text(L10n.t("Volume por app baseado no projeto volume_mixer. Acompanhamento de agentes inspirado no Clawd on Desk, com mascote e código próprios.", "Per-app volume based on the volume_mixer project. Agent tracking inspired by Clawd on Desk, with its own mascot and code."))
                 .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
+            UpdatePanel(updates: updates).frame(maxWidth: 440).padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(30)
+    }
+}
+
+/// Atualização pela main: estado, botão e procura automática.
+private struct UpdatePanel: View {
+    @Bindable var updates: UpdateService
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    status
+                    Spacer(minLength: 12)
+                    action
+                }
+                Toggle(L10n.t("Procurar atualizações e avisar por notificação", "Check for updates and notify me"),
+                       isOn: $updates.autoCheck)
+                Text(L10n.t("Usa o último build da main que passou no CI, baixado pelo GitHub CLI (gh) com a sua conta. Depois de atualizar, o macOS pode pedir de novo as permissões de Automação e Áudio.",
+                            "Uses the latest main build that passed CI, downloaded through the GitHub CLI (gh) with your account. After updating, macOS may ask again for Automation and Audio permissions."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(6)
+        } label: {
+            Text(L10n.t("Atualizações", "Updates"))
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            switch updates.state {
+            case .idle:
+                Text(L10n.t("Versão da main: \(installed)", "Main version: \(installed)"))
+            case .checking:
+                Label(L10n.t("Procurando…", "Checking…"), systemImage: "arrow.triangle.2.circlepath")
+            case .upToDate:
+                Label(L10n.t("O Nimbo está atualizado (\(installed)).", "Nimbo is up to date (\(installed))."),
+                      systemImage: "checkmark.circle").foregroundStyle(.green)
+            case .available(let build, let comparison):
+                Label(availableTitle(comparison), systemImage: "arrow.down.circle")
+                Text(build.title.map { "\($0) · \(build.shortCommit)" } ?? build.shortCommit)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                if case .localChanges = comparison {
+                    Text(L10n.t("Esta cópia tem mudanças que não estão na main; atualizar troca por ela.",
+                                "This copy has changes that aren't on main; updating replaces it."))
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            case .installing(let step):
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text(step) }
+            case .failed(let message):
+                Text(message).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            if let checked = updates.lastChecked, !updates.isBusy {
+                Text(L10n.t("Última verificação \(checked.formatted(.relative(presentation: .named)))",
+                            "Last checked \(checked.formatted(.relative(presentation: .named)))"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var action: some View {
+        if updates.availableBuild != nil {
+            Button(L10n.t("Atualizar e reabrir", "Update and Relaunch")) { updates.installAvailable() }
+                .buttonStyle(.borderedProminent).disabled(updates.isBusy)
+        } else {
+            Button(L10n.t("Procurar agora", "Check Now")) { Task { await updates.check() } }
+                .disabled(updates.isBusy)
+        }
+    }
+
+    private var installed: String { updates.installedCommit.map { String($0.prefix(7)) } ?? "dev" }
+
+    private func availableTitle(_ comparison: UpdateCheck.Status) -> String {
+        switch comparison {
+        case .available(let commits):
+            commits == 1 ? L10n.t("1 mudança nova na main", "1 new change on main")
+                         : L10n.t("\(commits) mudanças novas na main", "\(commits) new changes on main")
+        default:
+            L10n.t("Versão da main disponível", "Main version available")
+        }
     }
 }

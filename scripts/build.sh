@@ -16,6 +16,10 @@ app_path="$staging/Nimbo.app"
 mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
 cp -X "$binary_dir/Nimbo" "$app_path/Contents/MacOS/Nimbo"
 cp -X Resources/Info.plist "$app_path/Contents/Info.plist"
+# Commit de origem: o Nimbo compara com o último build da main para oferecer atualização.
+if commit="$(git rev-parse HEAD 2>/dev/null)"; then
+    /usr/libexec/PlistBuddy -c "Add :NimboCommit string $commit" "$app_path/Contents/Info.plist"
+fi
 swift scripts/make-icon.swift "$PWD/dist"
 iconutil -c icns dist/Nimbo.iconset -o "$app_path/Contents/Resources/Nimbo.icns"
 codesign --force --sign - "$app_path"
