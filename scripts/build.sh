@@ -36,7 +36,19 @@ plutil -replace CFBundleShortVersionString -string "$version" "$app_path/Content
 plutil -replace CFBundleVersion -string "$build_number" "$app_path/Contents/Info.plist"
 swift scripts/make-icon.swift "$PWD/dist"
 iconutil -c icns dist/Nimbo.iconset -o "$app_path/Contents/Resources/Nimbo.icns"
-codesign --force --sign - "$app_path"
+# Assinatura estável ("Nimbo Signing", criada pelo make-signing-cert.sh): o macOS mantém a
+# permissão de Acessibilidade entre builds. Ad-hoc só como reserva, e o release.sh não aceita.
+sign_identity="Nimbo Signing"
+if security find-certificate -c "$sign_identity" >/dev/null 2>&1; then
+    codesign --force --sign "$sign_identity" "$app_path"
+elif [[ -n "${NIMBO_REQUIRE_SIGNING:-}" ]]; then
+    echo "build: falta o certificado \"$sign_identity\" (./scripts/make-signing-cert.sh)" >&2
+    exit 1
+else
+    echo "build: sem o certificado \"$sign_identity\", assinando ad-hoc: a Acessibilidade vai precisar ser dada de novo." >&2
+    echo "build: rode ./scripts/make-signing-cert.sh uma vez para manter a permissão entre builds." >&2
+    codesign --force --sign - "$app_path"
+fi
 codesign --verify --strict --verbose=2 "$app_path"
 # Empacota o bundle limpo e assinado antes que o File Provider anexe metadados.
 rm -f "$PWD/dist/Nimbo.zip"

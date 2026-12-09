@@ -40,7 +40,9 @@ cd nimbo
 ./scripts/build.sh
 ```
 
-O script compila, assina ad hoc, gera `dist/Nimbo.zip` e instala uma única cópia em `/Applications/Nimbo.app`, reabrindo o Nimbo se ele estava aberto. Use `--no-install` para gerar só o ZIP. O app é montado numa pasta temporária e nunca fica em `dist/`: se o projeto estiver no iCloud, o File Provider criaria cópias como `Nimbo 2.app` e mexeria na assinatura. Para iniciar com o Mac, ative em Ajustes → Geral → Abrir ao iniciar sessão.
+Antes do primeiro build neste Mac, rode `./scripts/make-signing-cert.sh` uma vez: ele cria o certificado autoassinado "Nimbo Signing" no chaveiro de login (ou importa um `.p12` exportado de outro Mac, com `./scripts/make-signing-cert.sh Nimbo.p12`).
+
+O script compila, assina com o "Nimbo Signing" (ad hoc, com aviso, se ele faltar), gera `dist/Nimbo.zip` e instala uma única cópia em `/Applications/Nimbo.app`, reabrindo o Nimbo se ele estava aberto. Use `--no-install` para gerar só o ZIP. O app é montado numa pasta temporária e nunca fica em `dist/`: se o projeto estiver no iCloud, o File Provider criaria cópias como `Nimbo 2.app` e mexeria na assinatura. Para iniciar com o Mac, ative em Ajustes → Geral → Abrir ao iniciar sessão.
 
 ### Atualizações
 
@@ -54,7 +56,7 @@ Para publicar uma versão, na `main` atualizada e sem alterações:
 
 Ele roda os testes, compila com essa versão, cria e envia a tag `v0.4.0` e publica a release com o ZIP. A versão do app vem da última tag `vX.Y.Z` (o `Info.plist` só vale antes da primeira) e o número de build, da contagem de commits.
 
-Observação: o app é assinado ad hoc, então o macOS pode pedir de novo as permissões (Gravação de Áudio do Sistema, Automação) depois de uma atualização, como já acontece a cada build.
+Observação: as releases exigem o certificado "Nimbo Signing" (o `release.sh` não aceita ad hoc). Com a assinatura estável, o macOS mantém as permissões (Acessibilidade, Gravação de Áudio do Sistema, Automação) entre builds e atualizações; quem vem de uma versão assinada ad hoc dá as permissões de novo uma única vez. Guarde um `.p12` do certificado: com outro certificado, todos perdem as permissões de novo.
 
 Desenvolvimento e testes:
 

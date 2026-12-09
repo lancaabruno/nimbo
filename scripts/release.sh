@@ -22,7 +22,7 @@ if [[ -n "$latest" ]]; then
 fi
 
 swift test
-NIMBO_VERSION="$version" ./scripts/build.sh release --no-install
+NIMBO_REQUIRE_SIGNING=1 NIMBO_VERSION="$version" ./scripts/build.sh release --no-install
 
 git tag -a "v$version" -m "Nimbo $version"
 git push origin "v$version"

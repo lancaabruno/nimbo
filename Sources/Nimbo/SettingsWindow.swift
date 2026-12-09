@@ -236,7 +236,10 @@ private struct IndicatorSettingsView: View {
                     permissionRow(
                         title: L10n.t("Acessibilidade", "Accessibility"),
                         detail: L10n.t("Para as teclas de volume e brilho aparecerem só no Nimbo e para responder ao AirDrop pela notch.",
-                                       "So volume and brightness keys show only in Nimbo, and to answer AirDrop from the notch."),
+                                       "So volume and brightness keys show only in Nimbo, and to answer AirDrop from the notch.")
+                            + (indicators.accessibilityGranted ? "" : " " + L10n.t(
+                                "Se o Nimbo já estiver ligado na lista, remova (−) e adicione de novo: o macOS não reconhece a versão atualizada.",
+                                "If Nimbo is already on in the list, remove it (−) and add it again: macOS doesn't recognize the updated version.")),
                         granted: indicators.accessibilityGranted,
                         action: L10n.t("Permitir", "Allow")) { indicators.requestAccessibility() }
                 }
