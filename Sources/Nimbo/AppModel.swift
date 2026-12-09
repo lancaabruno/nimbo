@@ -45,6 +45,8 @@ final class AppModel {
     let updater = Updater()
     let indicators = SystemIndicators()
     var tab: NotchTab = .focus
+    /// Reabre a tela de boas-vindas (Ajustes → Sobre).
+    @ObservationIgnored var openWelcome: (() -> Void)?
     var isExpanded = false
     private(set) var isFullscreen = false
     var isAnimating = false
