@@ -110,8 +110,8 @@ final class Updater {
         var errorDescription: String? {
             switch self {
             case .notFound:
-                L10n.t("Nenhuma release encontrada. Se o repositório é privado, entre no GitHub CLI (gh auth login).",
-                       "No release found. If the repository is private, sign in to the GitHub CLI (gh auth login).")
+                L10n.t("Ainda não há uma versão publicada do Nimbo. Esta cópia continua funcionando normalmente.",
+                       "No Nimbo version has been published yet. This copy keeps working as usual.")
             case .http(let code):
                 L10n.t("O GitHub respondeu com erro \(code).", "GitHub responded with error \(code).")
             case .invalidPackage:
