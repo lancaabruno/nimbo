@@ -313,20 +313,17 @@ private struct AppearanceSettingsView: View {
     var body: some View {
         Form {
             Section(L10n.t("Tema", "Theme")) {
-                LabeledContent(L10n.t("Cor de destaque", "Accent color")) {
-                    HStack(spacing: 10) {
-                        ForEach(AccentTheme.allCases) { option in swatch(option) }
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.t("Cor de destaque", "Accent color"))
+                    AccentSpectrumPicker()
                 }
+                .padding(.vertical, 4)
                 Text(L10n.t("Muda só a cor: destaques, botões e o mascote. Avisos continuam em laranja.",
                             "Changes only the color: highlights, buttons and the mascot. Warnings stay orange."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section(L10n.t("Mascote", "Mascot")) {
-                HStack(spacing: 12) {
-                    ForEach(MascotCharacter.allCases) { pet in petCard(pet) }
-                }
-                .padding(.vertical, 4)
+                MascotPicker().padding(.vertical, 4)
             }
             Section(L10n.t("Tamanho do painel aberto", "Open panel size")) {
                 slider(L10n.t("Largura", "Width"), value: $settings.expandedWidth, range: NotchGeometry.widthRange) { "\(Int($0.rounded())) pt" }
@@ -349,42 +346,6 @@ private struct AppearanceSettingsView: View {
             }
         }
         .formStyle(.grouped)
-    }
-
-    private func swatch(_ option: AccentTheme) -> some View {
-        let selected = theme.accent == option
-        return Button { theme.accent = option } label: {
-            Circle().fill(option.color)
-                .frame(width: 22, height: 22)
-                .overlay(Circle().stroke(Color.primary.opacity(selected ? 0.9 : 0), lineWidth: 2).padding(-4))
-                .overlay(Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.black).opacity(selected ? 1 : 0))
-                .padding(4)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(option.name)
-        .accessibilityLabel(option.name)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func petCard(_ pet: MascotCharacter) -> some View {
-        let selected = theme.pet == pet
-        return Button { theme.pet = pet } label: {
-            VStack(spacing: 6) {
-                MascotView(mood: selected ? .happy : .idle, size: 56, animated: selected, pet: pet)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(Color.black, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10)
-                        .stroke(selected ? Palette.accent : Color.clear, lineWidth: 2))
-                Text(pet.name).font(.system(size: 12, weight: .semibold))
-                Text(pet.summary).font(.caption).foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
