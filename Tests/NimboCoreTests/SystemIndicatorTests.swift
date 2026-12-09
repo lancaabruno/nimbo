@@ -57,6 +57,20 @@ struct SystemIndicatorTests {
         #expect(fallback?.symbol == "person.lanyardcard.fill")
     }
 
+    @Test("Foco já desligado (só no histórico de invalidações) não conta como ativo")
+    func focusModeTurnedOff() {
+        let assertions = Data("""
+        {"data": [{"storeAssertionRecords": [], "storeInvalidationRecords": [{"invalidationAssertion":
+          {"assertionDetails": {"assertionDetailsModeIdentifier": "com.apple.donotdisturb.mode.default"}}}]}]}
+        """.utf8)
+        #expect(FocusModeInfo.active(assertions: assertions, configurations: nil) == nil)
+        let noRecords = Data("""
+        {"data": [{"storeInvalidationRecords": [{"invalidationAssertion":
+          {"assertionDetails": {"assertionDetailsModeIdentifier": "com.apple.donotdisturb.mode.default"}}}]}]}
+        """.utf8)
+        #expect(FocusModeInfo.active(assertions: noRecords, configurations: nil) == nil)
+    }
+
     @Test("Esconde o item do sistema e devolve o valor original depois")
     func menuBar() {
         #expect(ControlCenterItem.plan(managed: true, current: 2, original: nil) == .hide(rememberingOriginal: .some(2)))

@@ -69,7 +69,11 @@ public struct FocusModeInfo: Equatable, Sendable {
     /// macOS, então a leitura procura as chaves em qualquer nível em vez de seguir um caminho fixo.
     public static func active(assertions: Data, configurations: Data?) -> FocusModeInfo? {
         guard let root = try? JSONSerialization.jsonObject(with: assertions) else { return nil }
-        guard let identifier = firstString(forKey: "assertionDetailsModeIdentifier", in: root) else { return nil }
+        // Só `storeAssertionRecords` é o que está ligado; `storeInvalidationRecords` guarda os
+        // focos já desligados, com o mesmo formato.
+        guard let identifier = values(forKey: "storeAssertionRecords", in: root)
+            .lazy.compactMap({ firstString(forKey: "assertionDetailsModeIdentifier", in: $0) }).first
+        else { return nil }
         var name: String?
         var symbol: String?
         if let configurations, let config = try? JSONSerialization.jsonObject(with: configurations),
@@ -111,6 +115,15 @@ public struct FocusModeInfo: Equatable, Sendable {
             for child in array { if let found = firstString(forKey: key, in: child) { return found } }
         }
         return nil
+    }
+
+    private static func values(forKey key: String, in value: Any) -> [Any] {
+        if let dict = value as? [String: Any] {
+            return (dict[key].map { [$0] } ?? []) + dict.filter { $0.key != key }.values.flatMap { values(forKey: key, in: $0) }
+        } else if let array = value as? [Any] {
+            return array.flatMap { values(forKey: key, in: $0) }
+        }
+        return []
     }
 
     private static func object(where match: ([String: Any]) -> Bool, in value: Any) -> [String: Any]? {
