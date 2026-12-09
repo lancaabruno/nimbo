@@ -24,8 +24,8 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 - **Perguntas e decisões:** quando o Claude faz uma pergunta de múltipla escolha (AskUserQuestion), a notch abre sozinha com as opções e você responde nela, com uma resposta livre se quiser. Quando o turno termina com uma decisão para você no app Claude (a caixa de próximo passo), a notch abre com a pergunta, as opções e o botão Ir para o Claude. Com a notch recolhida, ela abre só o **Nimbus**: a caixa do pedido, um pouco mais estreita que o painel e com a altura do conteúdo, sem abas nem rodapé. Clique no topo para abrir o painel completo. Enquanto houver algo esperando você, a notch não recolhe ao tirar o ponteiro; respondeu, ela fecha sozinha. Abre também em tela cheia.
 - **Avisos e Não perturbe:** som ao concluir e ao pedir permissão (no máximo um a cada 10 s). Não perturbe silencia os sons, não abre a notch e deixa as permissões no terminal.
 - **Ajustes:** janela com todas as opções (engrenagem no rodapé, menu da barra ou ⌘,): abrir ao iniciar sessão, abrir ao passar o mouse, tempo para recolher, abas visíveis e aba inicial, aparência, agentes, foco, música, volume e clima.
-- **Atualizações:** Ajustes → Sobre compara esta cópia com o último build da `main` que passou no CI e oferece Atualizar e reabrir. Com a procura automática ligada, verifica ao abrir e a cada 6 horas e avisa por notificação, com o botão Atualizar. Como o repositório é privado, usa o GitHub CLI (`gh`) já logado no Mac; nada da conta fica no Nimbo. Sem interface: `Nimbo.app/Contents/MacOS/Nimbo --check-update` ou `--install-update` (com o Nimbo fechado).
-- **Barra de menus:** abrir, fixar, Não perturbe, Ajustes e sair, sem ícone permanente no Dock.
+- **Atualizações:** pela release mais recente do GitHub, em Ajustes → Atualizações, sem `git pull` nem recompilar.
+- **Barra de menus:** abrir, fixar, Não perturbe, Ajustes, procurar atualizações e sair, sem ícone permanente no Dock.
 
 O app prefere a tela com câmera integrada. Em uma tela sem notch, usa um painel no centro superior. Recalcula a posição quando a configuração das telas muda.
 
@@ -37,12 +37,23 @@ Requer Xcode 16+ ou uma toolchain Swift 6 com o SDK do macOS.
 git clone git@github.com:lancaabruno/nimbo.git
 cd nimbo
 ./scripts/build.sh
-open dist/Nimbo.app
 ```
 
-O script compila para a arquitetura da máquina e gera um `.app` com assinatura local ad hoc e `dist/Nimbo.zip` para instalação. Para usar diariamente, extraia o ZIP e copie o app para a pasta Aplicativos. Para iniciar com o Mac, adicione o app em Ajustes do Sistema → Geral → Itens de Início.
+O script compila, assina ad hoc, gera `dist/Nimbo.zip` e instala uma única cópia em `/Applications/Nimbo.app`, reabrindo o Nimbo se ele estava aberto. Use `--no-install` para gerar só o ZIP. O app é montado numa pasta temporária e nunca fica em `dist/`: se o projeto estiver no iCloud, o File Provider criaria cópias como `Nimbo 2.app` e mexeria na assinatura. Para iniciar com o Mac, ative em Ajustes → Geral → Abrir ao iniciar sessão.
 
-O bundle é assinado e empacotado em uma pasta temporária. Se o projeto estiver no iCloud, o File Provider pode adicionar metadados ao `.app` de desenvolvimento em `dist/`; use o ZIP e instale fora das pastas sincronizadas para preservar a assinatura.
+### Atualizações
+
+Ajustes → Atualizações (ou Procurar atualizações… na barra de menus) consulta a última release do GitHub, mostra as novidades e, com um clique, baixa o `Nimbo.zip`, confere identificador, versão e assinatura, troca o app no lugar e reabre. Procura sozinho ao abrir e a cada 6 horas (dá para desligar); nunca instala sem você pedir. Como o repositório é privado, usa a sessão do GitHub CLI (`gh auth login`); se ele ficar público, funciona sem login.
+
+Para publicar uma versão, na `main` atualizada e sem alterações:
+
+```bash
+./scripts/release.sh 0.4.0
+```
+
+Ele roda os testes, compila com essa versão, cria e envia a tag `v0.4.0` e publica a release com o ZIP. A versão do app vem da última tag `vX.Y.Z` (o `Info.plist` só vale antes da primeira) e o número de build, da contagem de commits.
+
+Observação: o app é assinado ad hoc, então o macOS pode pedir de novo as permissões (Gravação de Áudio do Sistema, Automação) depois de uma atualização, como já acontece a cada build.
 
 Desenvolvimento e testes:
 

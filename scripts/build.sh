@@ -1,32 +1,59 @@
 #!/bin/bash
+# Uso: ./scripts/build.sh [debug|release] [--no-install]
+# Gera dist/Nimbo.zip e instala/reabre o app em /Applications/Nimbo.app (uma cópia só).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-configuration="${1:-release}"
-if [[ "$configuration" != debug && "$configuration" != release ]]; then
-    echo "Uso: ./scripts/build.sh [debug|release]" >&2
-    exit 1
+configuration=release
+install=1
+for arg in "$@"; do
+    case "$arg" in
+        debug|release) configuration="$arg" ;;
+        --no-install) install=0 ;;
+        *) echo "Uso: ./scripts/build.sh [debug|release] [--no-install]" >&2; exit 1 ;;
+    esac
+done
+
+# Versão: NIMBO_VERSION (usada pelo release.sh), senão a última tag vX.Y.Z, senão o Info.plist.
+version="${NIMBO_VERSION:-}"
+if [[ -z "$version" ]]; then
+    version="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
+    version="${version#v}"
 fi
+[[ -n "$version" ]] || version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+build_number="$(git rev-list --count HEAD 2>/dev/null || plutil -extract CFBundleVersion raw Resources/Info.plist)"
+
 swift build -c "$configuration"
 binary_dir="$(swift build -c "$configuration" --show-bin-path)"
 mkdir -p dist
-# Sign outside iCloud/File Provider folders, which may attach FinderInfo to app bundles.
+# Assina fora de pastas do iCloud/File Provider, que anexam FinderInfo e criam cópias "Nimbo 2.app".
 staging="$(mktemp -d "${TMPDIR:-/tmp}/nimbo-build.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 app_path="$staging/Nimbo.app"
 mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
 cp -X "$binary_dir/Nimbo" "$app_path/Contents/MacOS/Nimbo"
 cp -X Resources/Info.plist "$app_path/Contents/Info.plist"
-# Commit de origem: o Nimbo compara com o último build da main para oferecer atualização.
-if commit="$(git rev-parse HEAD 2>/dev/null)"; then
-    /usr/libexec/PlistBuddy -c "Add :NimboCommit string $commit" "$app_path/Contents/Info.plist"
-fi
+plutil -replace CFBundleShortVersionString -string "$version" "$app_path/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$build_number" "$app_path/Contents/Info.plist"
 swift scripts/make-icon.swift "$PWD/dist"
 iconutil -c icns dist/Nimbo.iconset -o "$app_path/Contents/Resources/Nimbo.icns"
 codesign --force --sign - "$app_path"
 codesign --verify --strict --verbose=2 "$app_path"
-# Archive the clean, signed bundle before File Provider can attach Finder metadata.
+# Empacota o bundle limpo e assinado antes que o File Provider anexe metadados.
+rm -f "$PWD/dist/Nimbo.zip"
 ditto -c -k --norsrc --keepParent "$app_path" "$PWD/dist/Nimbo.zip"
-rm -rf "$PWD/dist/Nimbo.app"
-mv "$app_path" "$PWD/dist/Nimbo.app"
-echo "App criado: $PWD/dist/Nimbo.app"
-echo "Pacote para instalar: $PWD/dist/Nimbo.zip"
+echo "Nimbo $version ($build_number) · pacote: $PWD/dist/Nimbo.zip"
+
+if [[ $install == 1 ]]; then
+    target=/Applications/Nimbo.app
+    was_running=0
+    if pgrep -x Nimbo >/dev/null; then
+        was_running=1
+        osascript -e 'tell application id "com.lancaabruno.nimbo" to quit' >/dev/null 2>&1 || true
+        for _ in {1..25}; do pgrep -x Nimbo >/dev/null || break; sleep 0.2; done
+        pkill -x Nimbo 2>/dev/null || true
+    fi
+    rm -rf "$target"
+    ditto "$app_path" "$target"
+    echo "Instalado: $target"
+    if [[ $was_running == 1 ]]; then open "$target"; echo "Nimbo reaberto."; fi
+fi

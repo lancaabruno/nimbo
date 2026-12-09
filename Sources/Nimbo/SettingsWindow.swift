@@ -5,7 +5,7 @@ import NimboMixer
 
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general = "Geral", appearance = "Aparência", agents = "Agentes", focus = "Foco"
-    case music = "Música", volume = "Volume", weather = "Clima", about = "Sobre"
+    case music = "Música", volume = "Volume", weather = "Clima", updates = "Atualizações", about = "Sobre"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -16,6 +16,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .music: "music.note"
         case .volume: "slider.vertical.3"
         case .weather: "cloud.sun"
+        case .updates: "arrow.down.circle"
         case .about: "info.circle"
         }
     }
@@ -28,6 +29,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .music: L10n.t("Música", "Music")
         case .volume: "Volume"
         case .weather: L10n.t("Clima", "Weather")
+        case .updates: L10n.t("Atualizações", "Updates")
         case .about: L10n.t("Sobre", "About")
         }
     }
@@ -101,7 +103,8 @@ struct SettingsView: View {
         case .music: MusicSettingsView(music: model.music)
         case .volume: MixerSettingsView(model: model.mixer)
         case .weather: WeatherSettingsView(weather: model.weather)
-        case .about: AboutView(updates: model.updates)
+        case .updates: UpdateSettingsView(updater: model.updater)
+        case .about: AboutView()
         }
     }
 }
@@ -564,6 +567,81 @@ private struct WeatherSettingsView: View {
             guard !Task.isCancelled else { return }
             results = []
             searchError = L10n.t("Não foi possível buscar agora. Verifique a conexão.", "Couldn't search right now. Check your connection.")
+        }
+    }
+}
+
+// MARK: - Atualizações
+
+private struct UpdateSettingsView: View {
+    @Bindable var updater: Updater
+
+    var body: some View {
+        Form {
+            Section(L10n.t("Versão", "Version")) {
+                LabeledContent(L10n.t("Instalada", "Installed"), value: updater.currentVersionText)
+                status
+                HStack {
+                    Button(L10n.t("Verificar agora", "Check now")) { Task { await updater.check() } }
+                        .disabled(isBusy)
+                    if case .available(let offer) = updater.state {
+                        Button(L10n.t("Atualizar para \(offer.version) e reabrir", "Update to \(offer.version) and relaunch")) {
+                            Task { await updater.install() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            if let offer = updater.offer {
+                Section(L10n.t("Novidades da \(offer.version)", "What's new in \(offer.version)")) {
+                    if let notes = offer.notes {
+                        Text(notes).font(.callout).textSelection(.enabled)
+                    }
+                    Link(L10n.t("Ver release no GitHub", "View release on GitHub"), destination: offer.notesURL)
+                }
+            }
+            Section(L10n.t("Automático", "Automatic")) {
+                Toggle(L10n.t("Procurar atualizações sozinho", "Check for updates automatically"), isOn: $updater.automaticallyChecks)
+                Text(L10n.t("Ao abrir e a cada 6 horas, nas releases de \(Updater.repository) no GitHub. Nada é instalado sem você pedir.",
+                            "At launch and every 6 hours, from the \(Updater.repository) releases on GitHub. Nothing installs until you ask."))
+                    .font(.caption).foregroundStyle(.secondary)
+                if let last = updater.lastCheck {
+                    Text(L10n.t("Última verificação: \(last.formatted(date: .abbreviated, time: .shortened))",
+                                "Last checked: \(last.formatted(date: .abbreviated, time: .shortened))"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var isBusy: Bool {
+        switch updater.state {
+        case .checking, .installing: true
+        default: false
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch updater.state {
+        case .idle:
+            EmptyView()
+        case .checking:
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(L10n.t("Procurando…", "Checking…")) }
+        case .upToDate:
+            Label(L10n.t("Você está na versão mais recente.", "You're up to date."), systemImage: "checkmark.circle")
+                .foregroundStyle(.secondary)
+        case .available(let offer):
+            Label(L10n.t("Versão \(offer.version) disponível.", "Version \(offer.version) available."), systemImage: "arrow.down.circle.fill")
+                .foregroundStyle(Palette.accent)
+        case .installing(let offer):
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(L10n.t("Baixando e instalando \(offer.version)… o Nimbo vai reabrir sozinho.",
+                            "Downloading and installing \(offer.version)… Nimbo will relaunch on its own."))
+            }
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         }
     }
 }
