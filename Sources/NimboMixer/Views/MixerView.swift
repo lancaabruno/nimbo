@@ -35,7 +35,7 @@ public struct MixerView: View {
         HStack(spacing: 8) {
             Image(systemName: "hifispeaker.fill")
                 .font(.system(size: 12))
-                .foregroundStyle(Palette.mint)
+                .foregroundStyle(Palette.accent)
                 .accessibilityHidden(true)
             outputPicker
                 .frame(maxWidth: model.hasMasterControl ? 130 : .infinity, alignment: .leading)
@@ -49,7 +49,7 @@ public struct MixerView: View {
                 Slider(value: Binding(get: { Double(model.masterVolume) },
                                       set: { model.setMasterVolume(Float($0)) }), in: 0...1)
                     .controlSize(.small)
-                    .tint(Palette.mint)
+                    .tint(Palette.accent)
                     .opacity(model.masterMuted ? 0.45 : 1)
                     .accessibilityLabel(L10n.t("Volume geral de \(outputName)", "Main volume for \(outputName)"))
                     .accessibilityValue(RowPresentation.accessibilityValue(volume: model.masterVolume, muted: model.masterMuted))
@@ -149,7 +149,7 @@ public struct MixerView: View {
             .focusEffectDisabled()
             .focused($focusedApp, equals: app.id)
             .overlay(RoundedRectangle(cornerRadius: 10)
-                .stroke(focusedApp == app.id ? Palette.mint.opacity(0.5) : .clear, lineWidth: 1))
+                .stroke(focusedApp == app.id ? Palette.accent.opacity(0.5) : .clear, lineWidth: 1))
             .onKeyPress { press in
                 guard let command = RowCommand.command(for: press.key, characters: press.characters) else {
                     return .ignored
@@ -209,7 +209,7 @@ struct AppRowView: View {
                             .help(L10n.t("Fixado no topo", "Pinned to top")).accessibilityLabel(L10n.t("fixado", "pinned"))
                     }
                     if app.isPlaying {
-                        Circle().fill(Palette.mint).frame(width: 5, height: 5)
+                        Circle().fill(Palette.accent).frame(width: 5, height: 5)
                             .help(L10n.t("Tocando agora", "Playing now")).accessibilityHidden(true)
                     }
                     Spacer()
@@ -252,7 +252,7 @@ struct AppRowView: View {
                         in: 0...Double(AppSetting.maxVolume)
                     )
                     .controlSize(.small)
-                    .tint(Palette.mint)
+                    .tint(Palette.accent)
                     .opacity(setting.muted ? 0.45 : 1)
                     .accessibilityLabel(L10n.t("Volume de \(app.name)", "Volume for \(app.name)"))
                     .accessibilityValue(RowPresentation.accessibilityValue(volume: setting.volume, muted: setting.muted))
@@ -298,7 +298,7 @@ struct AppRowView: View {
                     .accessibilityHidden(true)
                 Text(RowPresentation.errorNotice).foregroundStyle(Palette.muted)
                 Button(L10n.t("Tentar de novo", "Try again")) { model.retry(app) }
-                    .buttonStyle(.plain).foregroundStyle(Palette.mint)
+                    .buttonStyle(.plain).foregroundStyle(Palette.accent)
                 Spacer(minLength: 0)
             }
             .font(.system(size: 9))
@@ -339,7 +339,7 @@ struct LevelMeter: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color(white: 0.16))
                 Capsule()
-                    .fill(value > 0.98 ? Color.red : Palette.mint.opacity(0.85))
+                    .fill(value > 0.98 ? Color.red : Palette.accent.opacity(0.85))
                     .frame(width: geo.size.width * fraction)
             }
         }
@@ -431,7 +431,7 @@ struct PermissionBanner: View {
         if let content = Content.forStatus(model.permission) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: content.symbol)
-                    .foregroundStyle(content.isWarning ? Color.orange : Palette.mint)
+                    .foregroundStyle(content.isWarning ? Color.orange : Palette.accent)
                     .accessibilityHidden(true)
                 Text(content.message)
                     .font(.system(size: 10))
@@ -446,7 +446,7 @@ struct PermissionBanner: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Palette.mint)
+                .foregroundStyle(Palette.accent)
                 .disabled(content.action == .request && model.isRequestingPermission)
             }
             .padding(10)

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import NimboCore
 
-/// O mascote do Nimbo: uma nuvem pequena que reage aos agentes.
+/// O mascote do Nimbo (a nuvem, o Bittie de 8 bits ou o Blake) que reage aos agentes.
 /// Desenho e animações originais, feitos em código, sem imagens externas.
 struct MascotView: View {
     var mood: MascotMood
@@ -13,6 +13,8 @@ struct MascotView: View {
     var tracksPointer = false
     /// Quadros por segundo enquanto anima (menos em repouso, para gastar menos energia).
     var frameRate: Double = 30
+    var pet: MascotCharacter = ThemeStore.shared.pet
+    var accent: AccentTheme = ThemeStore.shared.accent
 
     var body: some View {
         Group {
@@ -35,8 +37,8 @@ struct MascotView: View {
 
     private func frame(t: Double) -> some View {
         Canvas { canvas, canvasSize in
-            MascotRenderer(mood: mood, t: t, poked: poked,
-                           look: tracksPointer && mood == .idle ? Self.pointerLook() : .zero)
+            PetRenderer(pet: pet, mood: mood, t: t, poked: poked,
+                        look: tracksPointer && mood == .idle ? Self.pointerLook() : .zero, accent: accent)
                 .draw(in: &canvas, size: canvasSize)
         }
         .drawingGroup()
@@ -87,12 +89,33 @@ private struct BlinkSchedule: TimelineSchedule {
     }
 }
 
-/// Desenha um quadro do mascote num espaço de 100 × 100.
+/// Desenha um quadro do mascote escolhido, na cor do tema.
+struct PetRenderer {
+    let pet: MascotCharacter
+    let mood: MascotMood
+    let t: Double
+    let poked: Bool
+    var look: CGVector = .zero
+    let accent: AccentTheme
+
+    func draw(in canvas: inout GraphicsContext, size: CGSize) {
+        switch pet {
+        case .nimbo: MascotRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
+        case .bittie: BittieRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
+        case .blake: BlakeRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
+        }
+    }
+}
+
+/// Desenha um quadro do Nimbo num espaço de 100 × 100.
 private struct MascotRenderer {
     let mood: MascotMood
     let t: Double
     let poked: Bool
     let look: CGVector
+    let accent: AccentTheme
+
+    private var mint: Color { accent.color }
 
     private var bodyColor: Color {
         mood == .error ? Color(red: 0.62, green: 0.66, blue: 0.74) : Color(white: 0.97)
@@ -162,7 +185,7 @@ private struct MascotRenderer {
         // Sombra suave na base, no tom menta do Nimbo.
         var base = Path()
         base.addRoundedRect(in: CGRect(x: 18, y: 76, width: 66, height: 6), cornerSize: CGSize(width: 3, height: 3))
-        c.fill(base, with: .color(Palette.mint.opacity(mood == .error ? 0.15 : 0.35)))
+        c.fill(base, with: .color(mint.opacity(mood == .error ? 0.15 : 0.35)))
     }
 
     private func drawFace(_ c: inout GraphicsContext) {
@@ -173,7 +196,7 @@ private struct MascotRenderer {
         // Bochechas
         for x in [29.0, 73.0] {
             c.fill(Path(ellipseIn: CGRect(x: x - 4, y: 63, width: 8, height: 5)),
-                   with: .color(Palette.mint.opacity(mood == .error ? 0.2 : 0.55)))
+                   with: .color(mint.opacity(mood == .error ? 0.2 : 0.55)))
         }
 
         if poked || mood == .compacting {
@@ -309,7 +332,7 @@ private struct MascotRenderer {
             let r = 2.4 + Double(i) * 0.9
             let point = CGPoint(x: 70 + Double(i) * 9, y: 20 - Double(i) * 6 - phase * 2)
             c.fill(Path(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2)),
-                   with: .color(Palette.mint.opacity(0.35 + 0.65 * phase)))
+                   with: .color(mint.opacity(0.35 + 0.65 * phase)))
         }
     }
 
@@ -317,7 +340,7 @@ private struct MascotRenderer {
         for i in 0..<4 {
             let pressed = Int(t * 9 + Double(i) * 1.7) % 4 == 0
             let rect = CGRect(x: 26 + Double(i) * 13, y: pressed ? 89 : 87, width: 10, height: pressed ? 3 : 5)
-            c.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(Palette.mint.opacity(pressed ? 1 : 0.45)))
+            c.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(mint.opacity(pressed ? 1 : 0.45)))
         }
     }
 
@@ -334,10 +357,10 @@ private struct MascotRenderer {
             mini.addEllipse(in: CGRect(x: center.x - 3 * scale, y: center.y - 7 * scale, width: 10 * scale, height: 10 * scale))
             mini.addRoundedRect(in: CGRect(x: center.x - 7 * scale, y: center.y, width: 14 * scale, height: 5 * scale),
                                 cornerSize: CGSize(width: 2.5 * scale, height: 2.5 * scale))
-            c.fill(mini, with: .color(Palette.mint.opacity(front ? 0.95 : 0.55)))
+            c.fill(mini, with: .color(mint.opacity(front ? 0.95 : 0.55)))
         }
         if count > 3, front {
-            c.draw(Text("\(count)").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Palette.mint),
+            c.draw(Text("\(count)").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(mint),
                    at: CGPoint(x: 90, y: 14))
         }
     }
@@ -374,7 +397,7 @@ private struct MascotRenderer {
             star.addQuadCurve(to: CGPoint(x: center.x, y: center.y + r), control: center)
             star.addQuadCurve(to: CGPoint(x: center.x - r, y: center.y), control: center)
             star.addQuadCurve(to: CGPoint(x: center.x, y: center.y - r), control: center)
-            c.fill(star, with: .color(Palette.mint.opacity(0.5 + 0.5 * pulse)))
+            c.fill(star, with: .color(mint.opacity(0.5 + 0.5 * pulse)))
         }
     }
 
@@ -383,7 +406,7 @@ private struct MascotRenderer {
             let rise = fmod(t * 0.35 + Double(i) / 3, 1)
             let point = CGPoint(x: 76 + rise * 14 + Double(i) * 2, y: 28 - rise * 24)
             c.draw(Text("z").font(.system(size: 9 + rise * 7, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Palette.mint.opacity(t == 0 ? 0.8 : 1 - rise)),
+                    .foregroundStyle(mint.opacity(t == 0 ? 0.8 : 1 - rise)),
                    at: point)
             if t == 0 { break }
         }
@@ -396,7 +419,7 @@ private struct MascotRenderer {
             arrow.move(to: CGPoint(x: x, y: 52))
             arrow.addLine(to: CGPoint(x: x + 5 * d, y: 57))
             arrow.addLine(to: CGPoint(x: x, y: 62))
-            c.stroke(arrow, with: .color(Palette.mint), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            c.stroke(arrow, with: .color(mint), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
     }
 }
@@ -410,10 +433,12 @@ struct IsolatedMascot: NSViewRepresentable {
     var poked = false
     var tracksPointer = false
     var frameRate: Double = 30
+    var pet: MascotCharacter = ThemeStore.shared.pet
+    var accent: AccentTheme = ThemeStore.shared.accent
 
     private var mascot: MascotView {
         MascotView(mood: mood, size: size, animated: animated, poked: poked,
-                   tracksPointer: tracksPointer, frameRate: frameRate)
+                   tracksPointer: tracksPointer, frameRate: frameRate, pet: pet, accent: accent)
     }
 
     func makeNSView(context: Context) -> NSHostingView<MascotView> {
@@ -427,7 +452,8 @@ struct IsolatedMascot: NSViewRepresentable {
         let current = view.rootView
         guard current.mood != next.mood || current.size != next.size || current.animated != next.animated
             || current.poked != next.poked || current.tracksPointer != next.tracksPointer
-            || current.frameRate != next.frameRate else { return }
+            || current.frameRate != next.frameRate || current.pet != next.pet
+            || current.accent != next.accent else { return }
         view.rootView = next
     }
 
@@ -446,11 +472,14 @@ struct NotchMascot: NSViewRepresentable {
     var size: CGFloat
     var animated: Bool
     var poked = false
+    var pet: MascotCharacter = ThemeStore.shared.pet
+    var accent: AccentTheme = ThemeStore.shared.accent
 
     func makeNSView(context: Context) -> MascotLayerView { MascotLayerView() }
 
     func updateNSView(_ view: MascotLayerView, context: Context) {
-        view.update(MascotLayerView.State(mood: mood, size: size, animated: animated, poked: poked))
+        view.update(MascotLayerView.State(mood: mood, size: size, animated: animated, poked: poked,
+                                          pet: pet, accent: accent))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: MascotLayerView, context: Context) -> CGSize? {
@@ -465,6 +494,9 @@ final class MascotLayerView: NSView {
         var size: CGFloat
         var animated: Bool
         var poked: Bool
+        var pet: MascotCharacter
+        var accent: AccentTheme
+        var style: MascotFrames.Style { MascotFrames.Style(pet: pet, accent: accent) }
     }
 
     private var state: State?
@@ -497,10 +529,10 @@ final class MascotLayerView: NSView {
         layer.contentsScale = scale
         layer.removeAnimation(forKey: "loop")
         if !next.animated || next.poked {
-            layer.contents = MascotFrames.image(mood: next.mood, t: 0, poked: next.poked, size: next.size, scale: scale)
+            layer.contents = MascotFrames.image(next.style, mood: next.mood, t: 0, poked: next.poked, size: next.size, scale: scale)
             return
         }
-        let loop = MascotFrames.loop(mood: next.mood, size: next.size, scale: scale)
+        let loop = MascotFrames.loop(next.style, mood: next.mood, size: next.size, scale: scale)
         layer.contents = loop.frames.first
         let animation = CAKeyframeAnimation(keyPath: "contents")
         animation.values = loop.frames
@@ -516,7 +548,13 @@ final class MascotLayerView: NSView {
 /// Quadros pré-desenhados do mascote, guardados por humor.
 @MainActor
 enum MascotFrames {
+    /// Mascote e cor: quadros de um não servem para o outro.
+    struct Style: Hashable {
+        let pet: MascotCharacter
+        let accent: AccentTheme
+    }
     private struct Key: Hashable {
+        let style: Style
         let mood: MascotMood
         let size: CGFloat
         let scale: CGFloat
@@ -553,8 +591,8 @@ enum MascotFrames {
         }
     }
 
-    static func loop(mood: MascotMood, size: CGFloat, scale: CGFloat) -> Loop {
-        let key = Key(mood: mood, size: size, scale: scale)
+    static func loop(_ style: Style, mood: MascotMood, size: CGFloat, scale: CGFloat) -> Loop {
+        let key = Key(style: style, mood: mood, size: size, scale: scale)
         if let loop = cache[key] { return loop }
         let duration = loopDuration(mood)
         let times: [Double]
@@ -565,7 +603,7 @@ enum MascotFrames {
             let fps = framesPerSecond(mood)
             times = (0..<max(1, Int((duration * fps).rounded()))).map { Double($0) / fps }
         }
-        let frames = times.compactMap { image(mood: mood, t: $0, poked: false, size: size, scale: scale) }
+        let frames = times.compactMap { image(style, mood: mood, t: $0, poked: false, size: size, scale: scale) }
         let starts = mood == .idle ? [0, 4.05 / duration] : times.map { $0 / duration }
         let loop = Loop(frames: frames, keyTimes: starts + [1], duration: duration)
         if cache.count > 24 { cache.removeAll() }
@@ -573,9 +611,10 @@ enum MascotFrames {
         return loop
     }
 
-    static func image(mood: MascotMood, t: Double, poked: Bool, size: CGFloat, scale: CGFloat) -> CGImage? {
+    static func image(_ style: Style, mood: MascotMood, t: Double, poked: Bool, size: CGFloat, scale: CGFloat) -> CGImage? {
         let renderer = ImageRenderer(content: Canvas { canvas, canvasSize in
-            MascotRenderer(mood: mood, t: t, poked: poked, look: .zero).draw(in: &canvas, size: canvasSize)
+            PetRenderer(pet: style.pet, mood: mood, t: t, poked: poked, accent: style.accent)
+                .draw(in: &canvas, size: canvasSize)
         }.frame(width: size, height: size))
         renderer.scale = scale
         renderer.isOpaque = false
