@@ -130,7 +130,7 @@ final class PanelController {
         let elapsed = now - animationStart
         // Once the closing spring hits the camera boundary the rendered velocity is zero.
         // Do not carry an invisible undershoot into a quick reopen.
-        let widthVelocity = model.presentationWidth > model.geometry.collapsedWidth ? widthSpring?.velocity(at: elapsed) ?? 0 : 0
+        let widthVelocity = model.presentationWidth > model.collapsedWidth ? widthSpring?.velocity(at: elapsed) ?? 0 : 0
         let heightVelocity = model.presentationHeight > model.geometry.headerHeight ? heightSpring?.velocity(at: elapsed) ?? 0 : 0
         animationTimer?.invalidate()
         let width = model.targetWidth
@@ -207,9 +207,9 @@ final class PanelController {
     private func checkFullscreenPointer() {
         guard isPresented, model.isFullscreen, let screen = targetScreen else { return }
         let hotspot = model.isExpanded ? panel.frame : NSRect(
-            x: screen.frame.midX - model.geometry.collapsedWidth / 2,
+            x: screen.frame.midX - model.collapsedWidth / 2,
             y: screen.frame.maxY - model.geometry.headerHeight,
-            width: model.geometry.collapsedWidth, height: model.geometry.headerHeight
+            width: model.collapsedWidth, height: model.geometry.headerHeight
         )
         let inside = hotspot.contains(NSEvent.mouseLocation)
         guard pointerInside != inside else { return }

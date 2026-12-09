@@ -115,7 +115,7 @@ struct MusicView: View {
                     .buttonStyle(.plain).help(L10n.t("Trazer o \(music.player.name) para a frente", "Bring \(music.player.name) to the front"))
                 }
             }
-            if music.isAuthorized && music.isRunning {
+            if music.isRunning && (music.isAuthorized || music.snapshot != nil) {
                 HStack(spacing: 14) {
                     Group {
                         if let artwork = music.artwork {
@@ -140,7 +140,20 @@ struct MusicView: View {
                                    label: music.snapshot?.isPlaying == true ? L10n.t("Pausar música", "Pause music") : L10n.t("Reproduzir música", "Play music"), primary: true)
                     playbackButton(.next, symbol: "forward.end.fill", label: L10n.t("Próxima faixa", "Next track"))
                 }
-                if let track = music.snapshot, track.duration > 0 {
+                if !music.isAuthorized {
+                    Button { Task { await music.connect() } } label: {
+                        HStack(spacing: 8) {
+                            if music.isBusy { ProgressView().controlSize(.mini) }
+                            Text(L10n.t("Conectar para controlar", "Connect to control"))
+                        }
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.black)
+                        .padding(.horizontal, 14).frame(height: 26)
+                        .background(Palette.mint, in: Capsule())
+                    }
+                    .buttonStyle(.plain).disabled(music.isBusy)
+                    .help(L10n.t("Autorizar o Nimbo a controlar o \(music.player.name)", "Allow Nimbo to control \(music.player.name)"))
+                }
+                if music.isAuthorized, let track = music.snapshot, track.duration > 0 {
                     HStack(spacing: 10) {
                         Text(MusicSnapshot.timestamp(track.position))
                         ProgressView(value: track.progress).tint(Palette.mint)
@@ -184,6 +197,7 @@ struct MusicView: View {
                 .foregroundStyle(primary ? .black : .white).frame(width: primary ? 44 : 32, height: primary ? 44 : 32)
                 .background(primary ? Palette.mint : .clear, in: Circle())
         }
-        .buttonStyle(.plain).disabled(music.isBusy).accessibilityLabel(label).help(label)
+        .buttonStyle(.plain).disabled(music.isBusy || !music.isAuthorized)
+        .accessibilityLabel(label).help(label)
     }
 }
