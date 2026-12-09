@@ -19,6 +19,14 @@ O app é uma ferramenta de consulta e ação rápida no topo da tela. O acabamen
 - A notch recolhida cresce e encolhe com a mesma mola da expansão para caber o conteúdo da vez, preservando a largura da câmera como mínimo. Sem conteúdo ao vivo, volta à medida de sempre.
 - A onda da música informa só o estado real: pulsa tocando, para em pausa. Nada de nível de áudio simulado. Fica parada com Reduzir Movimento, em tela cheia e com a tela apagada.
 
+## Indicadores do sistema
+
+- Volume e brilho têm prioridade sobre tudo por 1,6 s: ícone à esquerda da câmera, barra de nível à direita. Com Acessibilidade, as teclas de mídia passam pelo Nimbo e o aviso do macOS não aparece; sem ela, só mudanças de volume são acompanhadas e o aviso do sistema aparece junto.
+- Bluetooth, foco do macOS e espelhamento são avisos de 4 s, como a tomada. Foco e espelhamento ligados ficam como símbolo fixo antes da bateria, no lugar do item que o Nimbo escondeu da barra de menus.
+- Nos avisos do sistema a notch recolhida cresce 5% na altura e só o necessário na largura.
+- AirDrop abre o Nimbus com Aceitar e Recusar, que apertam os botões do aviso do macOS. Se o aviso for respondido ou sumir no sistema, a caixa fecha sozinha.
+- Nada consulta o sistema em intervalos curtos: volume por listener do Core Audio, Bluetooth por notificação do IOBluetooth, foco por observação da pasta (com conferência a cada 30 s), espelhamento pelo callback de reconfiguração das telas e AirDrop pelo observador de Acessibilidade.
+
 ## Movimento
 
 - Momento principal: expandir a notch a partir do centro superior, preservando a conexão com a câmera.

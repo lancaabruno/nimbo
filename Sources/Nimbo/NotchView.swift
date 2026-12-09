@@ -107,6 +107,7 @@ struct NotchView: View {
         }
         // O conteúdo ao vivo entra e sai: a notch recolhida acompanha a largura com a mesma mola.
         .onChange(of: model.collapsedWidth) { _, _ in model.activityWidthChanged() }
+        .onChange(of: model.collapsedHeight) { _, _ in model.activityWidthChanged() }
         .onExitCommand { model.collapse(force: true) }
         // A janela muda de tamanho antes de o SwiftUI aplicar o novo tamanho; centralizado, o conteúdo
         // antigo descia e deixava uma faixa vazia no topo durante a animação. Preso ao topo, não desce.
@@ -118,7 +119,13 @@ struct NotchView: View {
         let padding = AppModel.nimbusPadding
         let width = model.nimbusWidth - padding.horizontal * 2
         return ScrollView(.vertical) {
-            DecisionCard(agents: model.agents)
+            Group {
+                if let request = model.indicators.airDrop.request {
+                    AirDropCard(request: request, monitor: model.indicators.airDrop)
+                } else {
+                    DecisionCard(agents: model.agents)
+                }
+            }
                 .frame(width: width)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.setNimbusContentHeight($0) }
@@ -149,6 +156,7 @@ struct NotchView: View {
             Color.clear.frame(width: model.geometry.cameraWidth)
             HStack(spacing: 6) {
                 activityDetail
+                statusSymbols
                 Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit()
                     .frame(width: 30 * model.revealProgress, alignment: .trailing)
                     .opacity(model.revealProgress).clipped()
@@ -166,7 +174,7 @@ struct NotchView: View {
         }
         .padding(.horizontal, 22 + 8 * model.revealProgress)
         .frame(width: model.presentationWidth)
-        .frame(height: model.geometry.headerHeight)
+        .frame(height: model.headerRowHeight)
         .contentShape(Rectangle())
         .onTapGesture { tapHeader() }
         .help(model.isNimbus ? L10n.t("Abrir o painel completo", "Open the full panel") : "")
@@ -220,10 +228,29 @@ struct NotchView: View {
         if let activity = model.frontActivity {
             if activity.kind == .music {
                 musicWave
+            } else if let level = activity.level {
+                LevelBar(level: level).accessibilityHidden(true)
+            } else if let detail = activity.detail, activity.kind.isSystemIndicator {
+                Text(detail).font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: activity.collapsedExtraWidth / 2 - 4, alignment: .trailing)
+                    .accessibilityHidden(true)
             } else if let detail = activity.detail {
                 Text(detail).font(.system(size: 11, weight: .medium)).monospacedDigit()
                     .foregroundStyle(Palette.accent).fixedSize().accessibilityHidden(true)
             }
+        }
+    }
+
+    /// Foco do macOS e espelhamento ligados: ficam antes da bateria, no lugar dos itens que o
+    /// Nimbo escondeu da barra de menus.
+    @ViewBuilder private var statusSymbols: some View {
+        ForEach(model.indicators.statusSymbols, id: \.symbol) { item in
+            Image(systemName: item.symbol).font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+                .frame(width: AppModel.statusSymbolWidth - 6)
+                .help(item.label)
+                .accessibilityLabel(item.label)
         }
     }
 

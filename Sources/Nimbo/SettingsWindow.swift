@@ -4,13 +4,14 @@ import NimboCore
 import NimboMixer
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general = "Geral", appearance = "Aparência", agents = "Agentes", focus = "Foco"
+    case general = "Geral", appearance = "Aparência", indicators = "Indicadores", agents = "Agentes", focus = "Foco"
     case music = "Música", volume = "Volume", weather = "Clima", updates = "Atualizações", about = "Sobre"
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .general: "gearshape"
         case .appearance: "paintbrush"
+        case .indicators: "dot.radiowaves.left.and.right"
         case .agents: "sparkles"
         case .focus: "circle.dotted"
         case .music: "music.note"
@@ -24,6 +25,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: L10n.t("Geral", "General")
         case .appearance: L10n.t("Aparência", "Appearance")
+        case .indicators: L10n.t("Indicadores", "Indicators")
         case .agents: L10n.t("Agentes", "Agents")
         case .focus: L10n.t("Foco", "Focus")
         case .music: L10n.t("Música", "Music")
@@ -63,6 +65,7 @@ final class SettingsWindowController {
         model.agents.refreshHookStatus()
         model.preferences.refreshLaunchAtLogin()
         model.preferences.refreshDisplays()
+        model.indicators.refreshPermissions()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
@@ -98,6 +101,7 @@ struct SettingsView: View {
         switch selection.section {
         case .general: GeneralSettings(model: model, preferences: model.preferences)
         case .appearance: AppearanceSettingsView(settings: model.appearance)
+        case .indicators: IndicatorSettingsView(indicators: model.indicators)
         case .agents: AgentSettingsView(agents: model.agents, preferences: model.agents.preferences)
         case .focus: FocusSettingsView(timer: model.focus, power: model.power, preferences: model.preferences)
         case .music: MusicSettingsView(music: model.music)
@@ -190,6 +194,84 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+// MARK: - Indicadores
+
+private struct IndicatorSettingsView: View {
+    @Bindable var indicators: SystemIndicators
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $indicators.showVolume) {
+                    Label(L10n.t("Volume", "Volume"), systemImage: "speaker.wave.2.fill")
+                }
+                Toggle(isOn: $indicators.showBrightness) {
+                    Label(L10n.t("Brilho da tela", "Display brightness"), systemImage: "sun.max.fill")
+                }
+                Toggle(isOn: $indicators.showBluetooth) {
+                    Label(L10n.t("Bluetooth conectado e desconectado", "Bluetooth connected and disconnected"),
+                          systemImage: "headphones")
+                }
+                Toggle(isOn: $indicators.showFocusMode) {
+                    Label(L10n.t("Foco do macOS", "macOS Focus"), systemImage: "moon.fill")
+                }
+                Toggle(isOn: $indicators.showMirroring) {
+                    Label(L10n.t("Espelhamento de tela", "Screen Mirroring"), systemImage: "rectangle.on.rectangle")
+                }
+                Toggle(isOn: $indicators.showAirDrop) {
+                    Label(L10n.t("Pedidos de AirDrop", "AirDrop requests"), systemImage: "airplayaudio")
+                }
+            } header: {
+                Text(L10n.t("Mostrar na notch", "Show in the notch"))
+            } footer: {
+                Text(L10n.t("O que o Nimbo mostra sai da barra de menus do sistema (Som, Tela, Foco e Espelhamento de Tela ficam em \"Não mostrar\"). Desligue aqui para devolver como estava.",
+                            "What Nimbo shows leaves the system menu bar (Sound, Display, Focus and Screen Mirroring are set to \"Don't Show\"). Turn it off here to put it back as it was."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L10n.t("Permissões", "Permissions")) {
+                if indicators.needsAccessibility {
+                    permissionRow(
+                        title: L10n.t("Acessibilidade", "Accessibility"),
+                        detail: L10n.t("Para as teclas de volume e brilho aparecerem só no Nimbo e para responder ao AirDrop pela notch.",
+                                       "So volume and brightness keys show only in Nimbo, and to answer AirDrop from the notch."),
+                        granted: indicators.accessibilityGranted,
+                        action: L10n.t("Permitir", "Allow")) { indicators.requestAccessibility() }
+                }
+                if indicators.showFocusMode {
+                    permissionRow(
+                        title: L10n.t("Acesso Total ao Disco", "Full Disk Access"),
+                        detail: L10n.t("O macOS guarda o foco ativo numa pasta protegida. Adicione o Nimbo na lista e ative.",
+                                       "macOS keeps the active Focus in a protected folder. Add Nimbo to the list and turn it on."),
+                        granted: indicators.focusAccessGranted,
+                        action: L10n.t("Abrir Ajustes", "Open Settings")) { indicators.openFullDiskAccessSettings() }
+                }
+                Text(L10n.t("Depois de uma atualização do Nimbo, o macOS pode pedir estas permissões de novo.",
+                            "After a Nimbo update, macOS may ask for these permissions again."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { indicators.refreshPermissions() }
+    }
+
+    private func permissionRow(title: String, detail: String, granted: Bool, action: String,
+                               perform: @escaping () -> Void) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if granted {
+                Label(L10n.t("Permitido", "Allowed"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green).labelStyle(.titleAndIcon)
+            } else {
+                Button(action, action: perform)
+            }
+        }
     }
 }
 
