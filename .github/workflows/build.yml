@@ -10,11 +10,13 @@ jobs:
       - name: Unit tests
         run: swift test
       - name: Build app bundle
-        run: bash scripts/build.sh release
+        run: bash scripts/build.sh release --no-install
+      # O build.sh monta o app numa pasta temporária e deixa só o ZIP em dist/.
       - name: Verify signature and metadata
         run: |
-          codesign --verify --strict --verbose=2 dist/Nimbo.app
-          plutil -lint dist/Nimbo.app/Contents/Info.plist
+          ditto -x -k dist/Nimbo.zip "$RUNNER_TEMP/verify"
+          codesign --verify --strict --verbose=2 "$RUNNER_TEMP/verify/Nimbo.app"
+          plutil -lint "$RUNNER_TEMP/verify/Nimbo.app/Contents/Info.plist"
       - uses: actions/upload-artifact@v4
         with:
           name: Nimbo-macOS
