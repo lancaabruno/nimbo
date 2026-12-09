@@ -6,7 +6,8 @@ struct WeatherView: View {
     var compact = false
     private var hourFormat: Date.FormatStyle {
         var format = Date.FormatStyle().hour(.twoDigits(amPM: .omitted))
-        format.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        // Horas no fuso da cidade, como a previsão.
+        if let zone = weather.location.timeZone { format.timeZone = zone }
         return format
     }
 
@@ -16,8 +17,10 @@ struct WeatherView: View {
                 HStack(alignment: .center, spacing: 18) {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 6) {
-                            Text(WeatherService.city).font(.system(size: 14, weight: .semibold))
-                            Text("· SP").font(.system(size: 11)).foregroundStyle(Palette.muted)
+                            Text(weather.location.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                            if let region = weather.location.region, region != weather.location.name {
+                                Text("· \(region)").font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(1)
+                            }
                         }
                         HStack(spacing: compact ? 8 : 12) {
                             Image(systemName: forecast.condition.symbol)
@@ -63,7 +66,7 @@ struct WeatherView: View {
             } else {
                 Spacer()
                 if weather.isLoading { ProgressView().controlSize(.small) }
-                Label(weather.isLoading ? L10n.t("Buscando o clima de Campinas…", "Fetching the weather for Campinas…") : L10n.t("Clima indisponível", "Weather unavailable"), systemImage: "cloud.sun")
+                Label(weather.isLoading ? L10n.t("Buscando o clima de \(weather.location.name)…", "Fetching the weather for \(weather.location.name)…") : L10n.t("Clima indisponível", "Weather unavailable"), systemImage: "cloud.sun")
                     .foregroundStyle(Palette.muted)
                 if !weather.isLoading { Button(L10n.t("Tentar novamente", "Try again")) { Task { await weather.refresh(force: true) } }.buttonStyle(.plain).foregroundStyle(Palette.mint) }
                 Spacer()
@@ -88,7 +91,7 @@ struct WeatherView: View {
         }
         .buttonStyle(.plain).disabled(weather.isLoading)
         .accessibilityLabel(L10n.t("Atualizar clima", "Refresh weather"))
-        .help(L10n.t("Atualizar clima de Campinas", "Refresh the weather for Campinas"))
+        .help(L10n.t("Atualizar clima de \(weather.location.name)", "Refresh the weather for \(weather.location.name)"))
     }
 }
 

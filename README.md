@@ -8,7 +8,7 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 
 - **Painel expansível:** abertura com bounce discreto, topo preso à câmera e fechamento mais rápido. É possível inverter a animação durante o movimento. Passe o mouse pela notch; retire o cursor para recolher. O alfinete mantém o painel aberto. Clique no cabeçalho ou pressione Esc com o painel ativo para fechar. Respeita Reduzir Movimento do macOS.
 - **Ocultação em tela cheia:** ao entrar em tela cheia na tela da notch, o painel recolhe e fica totalmente invisível, incluindo ícones. A área do topo continua detectando o mouse: passe por ela para expandir e usar o Nimbo. Ao retirar o mouse, recolhe e some novamente, mesmo se estava fixado. Sair de tela cheia restaura a aparência configurada; suas opacidades permanecem salvas.
-- **Clima de Campinas/SP:** temperatura, sensação térmica, máximas/mínimas, probabilidade de chuva e próximas cinco horas. Atualiza a cada 20 minutos, com cache local e indicação de falha de conexão.
+- **Clima:** escolha a cidade em Ajustes → Clima (busca pelo nome; Campinas/SP é o padrão). Temperatura, sensação térmica, máximas/mínimas, probabilidade de chuva e próximas cinco horas. Atualiza a cada 20 minutos, com cache local e indicação de falha de conexão.
 - **Música:** Apple Music e Spotify por Apple Events públicos, com faixa/artista, progresso, anterior, play/pause e próxima. Selecione Música → Conectar para autorizar o player no macOS. O app não abre players nem inicia reprodução automaticamente.
 - **Opacidade:** controles independentes para aberto e retraído em Ajustes → Aparência. Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
 - **Dimensões:** painel padrão menor, de 480 × 320 pt. Em Aparência, ajuste largura (400–720 pt) e altura (280–520 pt), com atualização imediata e valores salvos. “Tamanho padrão” restaura apenas as medidas, preservando as opacidades. O conteúdo se adapta e oferece rolagem quando necessário; a notch retraída mantém seu tamanho.
@@ -69,7 +69,7 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 
 ## Dados e limites desta versão
 
-- Não há conta, telemetria nem monitoramento da área de transferência. O clima faz chamadas HTTPS ao Open-Meteo usando coordenadas fixas de Campinas, sem pedir localização do dispositivo. Dados meteorológicos: [Open-Meteo](https://open-meteo.com/), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); geocodificação baseada em [GeoNames](https://www.geonames.org/).
+- Não há conta, telemetria nem monitoramento da área de transferência. O clima faz chamadas HTTPS ao Open-Meteo com as coordenadas da cidade escolhida, sem pedir localização do dispositivo; a busca de cidades envia só o nome digitado. Dados meteorológicos: [Open-Meteo](https://open-meteo.com/), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); geocodificação baseada em [GeoNames](https://www.geonames.org/).
 - A detecção de tela cheia usa sinais de apresentação do AppKit e metadados de posição das janelas do Window Server. Não lê títulos nem imagens de outras janelas e não requer acesso à gravação da tela ou Acessibilidade. Em tela cheia, observa apenas movimentos/arrastes do mouse para reativar a notch invisível; não registra teclas nem armazena posições.
 - Notas, timer e contador ficam no domínio local `com.lancaabruno.nimbo` do UserDefaults. Não há criptografia adicional nem sincronização.
 - A bandeja guarda referências temporárias. Esvazia ao sair; arquivos movidos ou apagados na origem deixam de estar disponíveis.
@@ -102,7 +102,7 @@ open -n -W --stdout /dev/stdout dist/Nimbo.app --args --diagnose com.spotify.cli
 5. Ative “Manter o Mac acordado”, confira a assertion de energia com `pmset -g assertions`, desative e confira a liberação.
 6. Confira bateria/carregamento, troca de Spaces, tela cheia, repouso e monitor externo no hardware de destino.
 7. Abra/feche e reverta rapidamente a notch; confira continuidade, recorte e alinhamento superior. Repita com Reduzir Movimento.
-8. Abra Clima, atualize e teste sem rede: a última previsão deve permanecer identificada como cache. Confira o horário de Campinas.
+8. Abra Clima, atualize e teste sem rede: a última previsão deve permanecer identificada como cache. Troque a cidade em Ajustes → Clima e confira o nome e o horário local na aba.
 9. Conecte cada player instalado, teste play/pause/anterior/próxima e encerre o player. Confira também os estados sem permissão e sem faixa.
 10. Mude as opacidades, recolha/abra e reinicie. Confira que os valores permanecem independentes; Restaurar retorna ambos a 100%.
 11. Ajuste largura e altura ao mínimo/máximo e confira as abas. Reinicie para verificar persistência; Restaurar retorna as dimensões a 480 × 320 pt.
