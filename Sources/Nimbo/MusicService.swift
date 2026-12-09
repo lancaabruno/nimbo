@@ -99,11 +99,14 @@ final class MusicService {
     /// Faixa cuja capa já foi buscada: a capa só é pedida de novo quando a faixa muda.
     @ObservationIgnored private var artworkKey: String?
     @ObservationIgnored private var artworkAttempts = 0
-    @ObservationIgnored private var playerTokens: [NSObjectProtocol] = []
+    @ObservationIgnored private var playerObservers: [PlayerObserver] = []
 
     init() {
         player = MusicPlayer(rawValue: UserDefaults.standard.string(forKey: "music.player") ?? "") ?? .appleMusic
         observePlayers()
+        // O player só anuncia trocas: o que já tocava quando o Nimbo abriu vem de uma leitura
+        // (com a permissão de Automação já dada; sem ela, a notch espera o próximo anúncio).
+        Task { [weak self] in await self?.refresh() }
     }
 
     /// A faixa tocando agora. Nada em pausa: a notch recolhida só mostra o que está ao vivo.
@@ -115,22 +118,33 @@ final class MusicService {
     /// Os players anunciam cada troca de faixa e de estado. Ouvir não custa nada enquanto nada
     /// toca, dispensa a permissão de Automação para só mostrar a faixa e mantém a notch
     /// recolhida em dia sem consultar ninguém.
+    ///
+    /// Entrega imediata: o AppKit pode suspender as notificações distribuídas de um app inativo,
+    /// e o Nimbo, sem Dock, passa quase todo o tempo inativo.
     private func observePlayers() {
         let center = DistributedNotificationCenter.default()
         for candidate in MusicPlayer.allCases {
-            let name = Notification.Name(candidate.notificationName)
-            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                // A leitura acontece aqui: o dicionário da notificação não cruza para a main actor.
-                let announced = MusicSnapshot.parse(notification: note.userInfo ?? [:], from: candidate)
-                MainActor.assumeIsolated { self?.receive(announced, from: candidate) }
+            let observer = PlayerObserver(player: candidate) { [weak self] announced in
+                self?.receive(announced, from: candidate)
             }
-            playerTokens.append(token)
+            center.addObserver(observer, selector: #selector(PlayerObserver.announced(_:)),
+                               name: Notification.Name(candidate.notificationName), object: nil,
+                               suspensionBehavior: .deliverImmediately)
+            playerObservers.append(observer)
         }
     }
 
     /// Faixa recém-anunciada pelo player, direto do `userInfo`: sem Apple Events.
+    /// O player que começa a tocar passa a ser o do Nimbo: quem ouve no Spotify com o Music
+    /// escolhido (o padrão) não ficaria sem nada na notch.
     private func receive(_ announced: MusicSnapshot?, from source: MusicPlayer) {
-        guard source == player else { return }
+        if source != player {
+            guard announced?.isPlaying == true else { return }
+            player = source
+            UserDefaults.standard.set(source.rawValue, forKey: "music.player")
+            isAuthorized = false
+            clearArtwork()
+        }
         isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: source.rawValue).isEmpty
         guard let announced else {
             snapshot = nil
@@ -254,7 +268,26 @@ final class MusicService {
     func stop() {
         refreshTask?.cancel()
         let center = DistributedNotificationCenter.default()
-        playerTokens.forEach(center.removeObserver)
-        playerTokens.removeAll()
+        playerObservers.forEach { center.removeObserver($0) }
+        playerObservers.removeAll()
+    }
+}
+
+/// Alvo dos anúncios de um player: a API de seletor é a que aceita `.deliverImmediately`.
+/// Registrado na main, o anúncio chega pelo run loop da main.
+@MainActor
+private final class PlayerObserver: NSObject {
+    nonisolated let player: MusicPlayer
+    private let onAnnounce: (MusicSnapshot?) -> Void
+
+    init(player: MusicPlayer, onAnnounce: @escaping (MusicSnapshot?) -> Void) {
+        self.player = player
+        self.onAnnounce = onAnnounce
+    }
+
+    @objc nonisolated func announced(_ note: Notification) {
+        // A leitura acontece aqui: o dicionário da notificação não cruza para a main actor.
+        let snapshot = MusicSnapshot.parse(notification: note.userInfo ?? [:], from: player)
+        MainActor.assumeIsolated { onAnnounce(snapshot) }
     }
 }

@@ -28,6 +28,7 @@ final class SystemIndicators {
     @ObservationIgnored private var announceTask: Task<Void, Never>?
     @ObservationIgnored private var permissionTimer: Timer?
     @ObservationIgnored private var permissionDeadline = Date.distantPast
+    @ObservationIgnored private let accessibilityObserver = AccessibilityObserver()
 
     static let announceDuration: Double = 4
 
@@ -62,6 +63,9 @@ final class SystemIndicators {
                            accessibilityLabel: on ? L10n.t("Espelhamento de tela ligado", "Screen mirroring on")
                                                   : L10n.t("Espelhamento de tela desligado", "Screen mirroring off")))
         }
+        // Acessibilidade dada (ou tirada) direto nos Ajustes do Sistema, sem passar pelo botão
+        // Permitir do Nimbo: o volume e o brilho passam a funcionar sem reabrir o app.
+        accessibilityObserver.onChange = { [weak self] in self?.waitForPermissions() }
         apply()
     }
 
@@ -173,5 +177,23 @@ final class SystemIndicators {
         focus.stop()
         mirroring.stop()
         airDrop.stop()
+    }
+}
+
+/// Avisa quando a lista de apps com Acessibilidade muda. A confiança é atualizada um instante
+/// depois do aviso, por isso quem ouve volta a conferir por alguns segundos.
+@MainActor
+private final class AccessibilityObserver: NSObject {
+    var onChange: (() -> Void)?
+
+    override init() {
+        super.init()
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(changed(_:)), name: Notification.Name("com.apple.accessibility.api"),
+            object: nil, suspensionBehavior: .deliverImmediately)
+    }
+
+    @objc nonisolated private func changed(_ note: Notification) {
+        MainActor.assumeIsolated { onChange?() }
     }
 }
