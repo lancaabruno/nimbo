@@ -26,8 +26,9 @@ final class PowerMonitor {
         if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
     }
 
+    /// Nível real da bateria; durante a carga a view acrescenta um raio ao lado,
+    /// já que o SF Symbols só tem a variante com raio para a bateria cheia.
     var symbol: String {
-        if isCharging { return "battery.100percent.bolt" }
         guard let percentage else { return "powerplug" }
         switch percentage {
         case 0..<15: return "battery.0percent"

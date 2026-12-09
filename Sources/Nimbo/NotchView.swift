@@ -142,9 +142,13 @@ struct NotchView: View {
                 Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit()
                     .frame(width: 30 * model.revealProgress, alignment: .trailing)
                     .opacity(model.revealProgress).clipped()
-                Image(systemName: model.power.symbol)
-                    .font(.system(size: 16))
-                    .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.mint)
+                HStack(spacing: 2) {
+                    if model.power.isCharging {
+                        Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold))
+                    }
+                    Image(systemName: model.power.symbol).font(.system(size: 16))
+                }
+                .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.mint)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .accessibilityElement(children: .ignore)
