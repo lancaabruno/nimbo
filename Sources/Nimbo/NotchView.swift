@@ -103,6 +103,9 @@ struct NotchView: View {
             if targeted { model.tab = .files; model.expand() }
         }
         .onExitCommand { model.collapse(force: true) }
+        // A janela muda de tamanho antes de o SwiftUI aplicar o novo tamanho; centralizado, o conteúdo
+        // antigo descia e deixava uma faixa vazia no topo durante a animação. Preso ao topo, não desce.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     /// Nimbus: só a caixa da decisão do agente, medida para a notch crescer na medida certa.
