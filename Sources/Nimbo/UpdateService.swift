@@ -28,15 +28,17 @@ final class UpdateService {
     }
     let installedCommit = Bundle.main.object(forInfoDictionaryKey: "NimboCommit") as? String
     @ObservationIgnored private var scheduleTask: Task<Void, Never>?
-    @ObservationIgnored private let notifier = UpdateNotifier()
+    @ObservationIgnored private let notifier: UpdateNotifier?
 
     static let interval: Duration = .seconds(6 * 60 * 60)
 
-    init() {
+    /// `background: false` (linha de comando) não agenda verificações nem usa notificações.
+    init(background: Bool = true) {
         autoCheck = UserDefaults.standard.object(forKey: "updates.autoCheck") as? Bool ?? true
-        notifier.onInstall = { [weak self] in self?.installAvailable() }
-        notifier.onOpen = { [weak self] in self?.openSettings?() }
-        schedule()
+        notifier = background ? UpdateNotifier() : nil
+        notifier?.onInstall = { [weak self] in self?.installAvailable() }
+        notifier?.onOpen = { [weak self] in self?.openSettings?() }
+        if background { schedule() }
     }
 
     @ObservationIgnored var openSettings: (() -> Void)?
@@ -94,7 +96,7 @@ final class UpdateService {
                 state = .upToDate
             } else {
                 state = .available(latest, status ?? .unknown)
-                if notify, hasUpdate { notifier.announce(latest) }
+                if notify, hasUpdate { notifier?.announce(latest) }
             }
         } catch {
             state = .failed(UpdateError.describe(error))
@@ -103,17 +105,19 @@ final class UpdateService {
 
     func installAvailable() {
         guard let build = availableBuild, !isBusy else { return }
-        Task { await install(build) }
+        Task { if await install(build) { NSApp.terminate(nil) } }
     }
 
-    private func install(_ build: UpdateCheck.Build) async {
+    /// Deixa a versão nova pronta e o script de troca esperando este processo sair.
+    /// Devolve `true` quando quem chamou deve encerrar o Nimbo.
+    func install(_ build: UpdateCheck.Build) async -> Bool {
         let fm = FileManager.default
         let destination = Bundle.main.bundleURL
         let parent = destination.deletingLastPathComponent()
         guard destination.pathExtension == "app", fm.isWritableFile(atPath: parent.path) else {
             state = .failed(L10n.t("Sem permissão para substituir o Nimbo em \(parent.path).",
                                    "No permission to replace Nimbo in \(parent.path)."))
-            return
+            return false
         }
         let work = fm.temporaryDirectory.appendingPathComponent("nimbo-update-\(UUID().uuidString)")
         var staged: URL?
@@ -139,9 +143,10 @@ final class UpdateService {
         } catch {
             if let staged { try? fm.removeItem(at: staged) }
             state = .failed(UpdateError.describe(error))
-            return
+            return false
         }
-        NSApp.terminate(nil)
+        state = .installing(L10n.t("Reabrindo…", "Relaunching…"))
+        return true
     }
 
     /// Só troca por um app assinado, do Nimbo, do commit esperado e que roda neste Mac.
@@ -298,5 +303,45 @@ final class UpdateNotifier: NSObject, UNUserNotificationCenterDelegate {
         await MainActor.run {
             if install { onInstall?() } else { onOpen?() }
         }
+    }
+}
+
+/// `--check-update` e `--install-update`: o mesmo caminho do botão, sem abrir o painel.
+@MainActor
+enum UpdateCommandLine {
+    static func runIfRequested(_ arguments: [String] = CommandLine.arguments) {
+        let install = arguments.contains("--install-update")
+        guard install || arguments.contains("--check-update") else { return }
+        let service = UpdateService(background: false)
+        Task { @MainActor in
+            print("Instalado: \(service.installedCommit ?? "sem commit") em \(Bundle.main.bundleURL.path)")
+            await service.check()
+            switch service.state {
+            case .upToDate:
+                print("Atualizado.")
+                exit(0)
+            case .available(let build, let status):
+                print("Main: \(build.commit) (execução \(build.runID)) — \(status)")
+                guard install else { exit(service.hasUpdate ? 10 : 0) }
+                let ownPID = ProcessInfo.processInfo.processIdentifier
+                if NSRunningApplication.runningApplications(withBundleIdentifier: UpdateCheck.bundleIdentifier)
+                    .contains(where: { $0.processIdentifier != ownPID }) {
+                    print("Feche o Nimbo aberto antes de instalar por aqui.")
+                    exit(1)
+                }
+                if await service.install(build) {
+                    print("Pronto: a troca acontece quando este processo sair, e o Nimbo novo abre sozinho.")
+                    exit(0)
+                }
+                if case .failed(let message) = service.state { print("Falhou: \(message)") }
+                exit(1)
+            case .failed(let message):
+                print("Falhou: \(message)")
+                exit(1)
+            default:
+                exit(1)
+            }
+        }
+        dispatchMain()
     }
 }

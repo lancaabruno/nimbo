@@ -164,6 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 // `--list` / `--diagnose <bundle ID>`: diagnóstico do mixer, sem abrir o painel.
 MixerCommandLine.runIfRequested()
+// `--check-update` / `--install-update`: atualização pela main, sem abrir o painel.
+UpdateCommandLine.runIfRequested()
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
