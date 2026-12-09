@@ -9,6 +9,8 @@ Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado n
 - **Painel expansível:** abertura com bounce discreto, topo preso à câmera e fechamento mais rápido. É possível inverter a animação durante o movimento. Passe o mouse pela notch; retire o cursor para recolher. O alfinete mantém o painel aberto. Clique no cabeçalho ou pressione Esc com o painel ativo para fechar. Respeita Reduzir Movimento do macOS.
 - **Ocultação em tela cheia:** ao entrar em tela cheia na tela da notch, o painel recolhe e fica totalmente invisível, incluindo ícones. A área do topo continua detectando o mouse: passe por ela para expandir e usar o Nimbo. Ao retirar o mouse, recolhe e some novamente, mesmo se estava fixado. Sair de tela cheia restaura a aparência configurada; suas opacidades permanecem salvas.
 - **Conteúdo ao vivo na notch:** com o painel fechado, a notch mostra o que está acontecendo, não só a bateria. De um lado da câmera a imagem (capa do álbum, ícone da atividade ou o mascote); do outro, o indicador curto antes da bateria. Só um conteúdo por vez, nesta prioridade: **atividade ao vivo** (sessão de foco em andamento e um aviso de quatro segundos ao entrar ou sair da tomada), **música** (capa e uma onda que pulsa tocando e para em pausa) e **agentes** (o mascote e seu humor). A notch cresce e encolhe com a mesma mola da expansão para caber o conteúdo da vez; com o painel aberto, o mascote volta ao lado dele. O macOS não entrega as Live Activities do sistema nem as do iPhone a apps de terceiros, então as atividades são as do próprio Nimbo, por APIs públicas — nada é inventado para preencher o espaço.
+- **Notch recolhida a seu gosto:** em Ajustes → Geral → Notch recolhida, escolha o que fica à direita da câmera quando nada está ao vivo: bateria (padrão), clima, timer de foco, foco do macOS, data, relógio, nada, ou revezar entre os itens marcados a cada 3, 5, 10 ou 30 s. A notch cresce pelo item mais largo da vez, para não mudar de largura a cada troca; conteúdo ao vivo passa na frente, e com o painel aberto a bateria volta.
+- **Indicadores do sistema:** volume e brilho aparecem na notch no lugar do aviso do macOS (as teclas passam pelo Nimbo; ⌥⇧ para passos finos), além de Bluetooth conectando e desconectando (com a carga, quando o macOS informa), foco do macOS ligado e desligado e espelhamento de tela. Pedidos de AirDrop abrem o Nimbus com Aceitar e Recusar, que respondem ao próprio aviso do sistema. Nesses avisos a notch recolhida fica 5% mais alta. O que o Nimbo mostra sai da barra de menus (Som, Tela, Foco e Espelhamento de Tela ficam em "Não mostrar"); desligar em Ajustes → Indicadores devolve o valor anterior. Pede Acessibilidade (teclas e AirDrop) e Acesso Total ao Disco (foco). Ler o AirDrop e o brilho usa caminhos não documentados do macOS e pode parar de funcionar numa atualização do sistema.
 - **Clima:** escolha a cidade em Ajustes → Clima (busca pelo nome; Campinas/SP é o padrão). Temperatura, sensação térmica, máximas/mínimas, probabilidade de chuva e próximas cinco horas. Atualiza a cada 20 minutos, com cache local e indicação de falha de conexão.
 - **Música:** Apple Music e Spotify por Apple Events públicos, com faixa/artista, progresso, anterior, play/pause e próxima. A faixa e o estado chegam pelas notificações que os próprios players publicam, então aparecem na notch e na aba sem pedir nada e sem consultar o player em repouso. Selecione Música → Conectar para autorizar o controle da reprodução, a capa e a posição exata. O app não abre players nem inicia reprodução automaticamente.
 - **Opacidade:** controles independentes para aberto e retraído em Ajustes → Aparência. Preferências persistentes, aplicadas ao fundo sem apagar textos/controles. Reduzir Transparência do macOS mantém o fundo opaco.
@@ -39,7 +41,9 @@ cd nimbo
 ./scripts/build.sh
 ```
 
-O script compila, assina ad hoc, gera `dist/Nimbo.zip` e instala uma única cópia em `/Applications/Nimbo.app`, reabrindo o Nimbo se ele estava aberto. Use `--no-install` para gerar só o ZIP. O app é montado numa pasta temporária e nunca fica em `dist/`: se o projeto estiver no iCloud, o File Provider criaria cópias como `Nimbo 2.app` e mexeria na assinatura. Para iniciar com o Mac, ative em Ajustes → Geral → Abrir ao iniciar sessão.
+Antes do primeiro build neste Mac, rode `./scripts/make-signing-cert.sh` uma vez: ele cria o certificado autoassinado "Nimbo Signing" no chaveiro de login (ou importa um `.p12` exportado de outro Mac, com `./scripts/make-signing-cert.sh Nimbo.p12`).
+
+O script compila, assina com o "Nimbo Signing" (ad hoc, com aviso, se ele faltar), gera `dist/Nimbo.zip` e instala uma única cópia em `/Applications/Nimbo.app`, reabrindo o Nimbo se ele estava aberto. Use `--no-install` para gerar só o ZIP. O app é montado numa pasta temporária e nunca fica em `dist/`: se o projeto estiver no iCloud, o File Provider criaria cópias como `Nimbo 2.app` e mexeria na assinatura. Para iniciar com o Mac, ative em Ajustes → Geral → Abrir ao iniciar sessão.
 
 ### Atualizações
 
@@ -53,7 +57,7 @@ Para publicar uma versão, na `main` atualizada e sem alterações:
 
 Ele roda os testes, compila com essa versão, cria e envia a tag `v0.4.0` e publica a release com o ZIP. A versão do app vem da última tag `vX.Y.Z` (o `Info.plist` só vale antes da primeira) e o número de build, da contagem de commits.
 
-Observação: o app é assinado ad hoc, então o macOS pode pedir de novo as permissões (Gravação de Áudio do Sistema, Automação) depois de uma atualização, como já acontece a cada build.
+Observação: as releases exigem o certificado "Nimbo Signing" (o `release.sh` não aceita ad hoc). Com a assinatura estável, o macOS mantém as permissões (Acessibilidade, Gravação de Áudio do Sistema, Automação) entre builds e atualizações; quem vem de uma versão assinada ad hoc dá as permissões de novo uma única vez. Guarde um `.p12` do certificado: com outro certificado, todos perdem as permissões de novo.
 
 Desenvolvimento e testes:
 
@@ -90,7 +94,6 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 - O volume por app intercepta só os apps que você alterou, por um *process tap* e um dispositivo agregado privado. Sem a permissão Gravação de Áudio do Sistema, nenhum app é interceptado e os ajustes ficam salvos. Libere em Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e Áudio do Sistema.
 - Os agentes falam com o Nimbo por um servidor HTTP que só escuta em `127.0.0.1:48233`. Em Ajustes → Agentes, Conectar adiciona hooks do Nimbo a `~/.claude/settings.json` ou `~/.codex/hooks.json` (uma cópia fica em `.nimbo-backup`), sem mexer nos hooks de outros apps; Desconectar remove só os do Nimbo. Os hooks chamam `~/Library/Application Support/Nimbo/nimbo-hook.sh`, que envia o evento com `curl`. Com o Nimbo fechado o agente segue normalmente. O Codex precisa de `[features] hooks = true` no `~/.codex/config.toml`.
 - Não há brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
-- A atualização troca o app por um build ad hoc novo; o macOS pode pedir de novo as permissões de Automação e Áudio. Builds locais com mudanças fora da `main` não são substituídos sozinhos.
 - O executável de desenvolvimento não é notarizado. Assinatura Developer ID e distribuição de releases são etapas futuras.
 
 ## Diagnóstico do volume

@@ -4,13 +4,14 @@ import NimboCore
 import NimboMixer
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general = "Geral", appearance = "Aparência", agents = "Agentes", focus = "Foco"
+    case general = "Geral", appearance = "Aparência", indicators = "Indicadores", agents = "Agentes", focus = "Foco"
     case music = "Música", volume = "Volume", weather = "Clima", updates = "Atualizações", about = "Sobre"
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .general: "gearshape"
         case .appearance: "paintbrush"
+        case .indicators: "dot.radiowaves.left.and.right"
         case .agents: "sparkles"
         case .focus: "circle.dotted"
         case .music: "music.note"
@@ -24,6 +25,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: L10n.t("Geral", "General")
         case .appearance: L10n.t("Aparência", "Appearance")
+        case .indicators: L10n.t("Indicadores", "Indicators")
         case .agents: L10n.t("Agentes", "Agents")
         case .focus: L10n.t("Foco", "Focus")
         case .music: L10n.t("Música", "Music")
@@ -63,6 +65,7 @@ final class SettingsWindowController {
         model.agents.refreshHookStatus()
         model.preferences.refreshLaunchAtLogin()
         model.preferences.refreshDisplays()
+        model.indicators.refreshPermissions()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
@@ -98,6 +101,7 @@ struct SettingsView: View {
         switch selection.section {
         case .general: GeneralSettings(model: model, preferences: model.preferences)
         case .appearance: AppearanceSettingsView(settings: model.appearance)
+        case .indicators: IndicatorSettingsView(indicators: model.indicators)
         case .agents: AgentSettingsView(agents: model.agents, preferences: model.agents.preferences)
         case .focus: FocusSettingsView(timer: model.focus, power: model.power, preferences: model.preferences)
         case .music: MusicSettingsView(music: model.music)
@@ -170,6 +174,30 @@ private struct GeneralSettings: View {
                 }
                 Toggle(L10n.t("Mostrar a frase no rodapé", "Show the footer tagline"), isOn: $preferences.showTagline)
             }
+            Section(L10n.t("Notch recolhida", "Collapsed notch")) {
+                Picker(L10n.t("Mostrar à direita da câmera", "Show right of the camera"), selection: $preferences.collapsedDisplay) {
+                    ForEach(CollapsedItem.allCases) { Text($0.title).tag(CollapsedDisplay.item($0)) }
+                    Divider()
+                    Text(L10n.t("Nada", "Nothing")).tag(CollapsedDisplay.nothing)
+                    Text(L10n.t("Revezar entre itens", "Cycle through items")).tag(CollapsedDisplay.cycle)
+                }
+                if preferences.collapsedDisplay == .cycle {
+                    ForEach(CollapsedItem.allCases) { item in
+                        Toggle(item.title, isOn: Binding(
+                            get: { preferences.collapsedCycleItems.contains(item) },
+                            set: { on in
+                                if on { preferences.collapsedCycleItems.insert(item) }
+                                else { preferences.collapsedCycleItems.remove(item) }
+                            }))
+                    }
+                    Picker(L10n.t("Trocar a cada", "Switch every"), selection: $preferences.collapsedCycleInterval) {
+                        ForEach(NimboPreferences.cycleIntervalChoices, id: \.self) { Text("\(Int($0)) s").tag($0) }
+                    }
+                }
+                Text(L10n.t("Volume, música, timer em andamento e outros avisos ao vivo passam na frente. Clima e Foco do macOS só aparecem quando há o que mostrar.",
+                            "Volume, music, a running timer and other live alerts take this spot while they're on. Weather and macOS Focus only show when there's something to show."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section(L10n.t("Abas", "Tabs")) {
                 ForEach(NotchTab.allCases, id: \.self) { tab in
                     Toggle(isOn: Binding(
@@ -190,6 +218,87 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+// MARK: - Indicadores
+
+private struct IndicatorSettingsView: View {
+    @Bindable var indicators: SystemIndicators
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $indicators.showVolume) {
+                    Label(L10n.t("Volume", "Volume"), systemImage: "speaker.wave.2.fill")
+                }
+                Toggle(isOn: $indicators.showBrightness) {
+                    Label(L10n.t("Brilho da tela", "Display brightness"), systemImage: "sun.max.fill")
+                }
+                Toggle(isOn: $indicators.showBluetooth) {
+                    Label(L10n.t("Bluetooth conectado e desconectado", "Bluetooth connected and disconnected"),
+                          systemImage: "headphones")
+                }
+                Toggle(isOn: $indicators.showFocusMode) {
+                    Label(L10n.t("Foco do macOS", "macOS Focus"), systemImage: "moon.fill")
+                }
+                Toggle(isOn: $indicators.showMirroring) {
+                    Label(L10n.t("Espelhamento de tela", "Screen Mirroring"), systemImage: "rectangle.on.rectangle")
+                }
+                Toggle(isOn: $indicators.showAirDrop) {
+                    Label(L10n.t("Pedidos de AirDrop", "AirDrop requests"), systemImage: "airplayaudio")
+                }
+            } header: {
+                Text(L10n.t("Mostrar na notch", "Show in the notch"))
+            } footer: {
+                Text(L10n.t("O que o Nimbo mostra sai da barra de menus do sistema (Som, Tela, Foco e Espelhamento de Tela ficam em \"Não mostrar\"). Desligue aqui para devolver como estava.",
+                            "What Nimbo shows leaves the system menu bar (Sound, Display, Focus and Screen Mirroring are set to \"Don't Show\"). Turn it off here to put it back as it was."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L10n.t("Permissões", "Permissions")) {
+                if indicators.needsAccessibility {
+                    permissionRow(
+                        title: L10n.t("Acessibilidade", "Accessibility"),
+                        detail: L10n.t("Para as teclas de volume e brilho aparecerem só no Nimbo e para responder ao AirDrop pela notch.",
+                                       "So volume and brightness keys show only in Nimbo, and to answer AirDrop from the notch.")
+                            + (indicators.accessibilityGranted ? "" : " " + L10n.t(
+                                "Se o Nimbo já estiver ligado na lista, remova (−) e adicione de novo: o macOS não reconhece a versão atualizada.",
+                                "If Nimbo is already on in the list, remove it (−) and add it again: macOS doesn't recognize the updated version.")),
+                        granted: indicators.accessibilityGranted,
+                        action: L10n.t("Permitir", "Allow")) { indicators.requestAccessibility() }
+                }
+                if indicators.showFocusMode {
+                    permissionRow(
+                        title: L10n.t("Acesso Total ao Disco", "Full Disk Access"),
+                        detail: L10n.t("O macOS guarda o foco ativo numa pasta protegida. Adicione o Nimbo na lista e ative.",
+                                       "macOS keeps the active Focus in a protected folder. Add Nimbo to the list and turn it on."),
+                        granted: indicators.focusAccessGranted,
+                        action: L10n.t("Abrir Ajustes", "Open Settings")) { indicators.openFullDiskAccessSettings() }
+                }
+                Text(L10n.t("Depois de uma atualização do Nimbo, o macOS pode pedir estas permissões de novo.",
+                            "After a Nimbo update, macOS may ask for these permissions again."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { indicators.refreshPermissions() }
+    }
+
+    private func permissionRow(title: String, detail: String, granted: Bool, action: String,
+                               perform: @escaping () -> Void) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if granted {
+                Label(L10n.t("Permitido", "Allowed"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green).labelStyle(.titleAndIcon)
+            } else {
+                Button(action, action: perform)
+            }
+        }
     }
 }
 
@@ -649,8 +758,6 @@ private struct UpdateSettingsView: View {
 // MARK: - Sobre
 
 private struct AboutView: View {
-    @Bindable var updates: UpdateService
-
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "0"))"
@@ -667,88 +774,8 @@ private struct AboutView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text(L10n.t("Volume por app baseado no projeto volume_mixer. Acompanhamento de agentes inspirado no Clawd on Desk, com mascote e código próprios.", "Per-app volume based on the volume_mixer project. Agent tracking inspired by Clawd on Desk, with its own mascot and code."))
                 .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
-            UpdatePanel(updates: updates).frame(maxWidth: 440).padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(30)
-    }
-}
-
-/// Atualização pela main: estado, botão e procura automática.
-private struct UpdatePanel: View {
-    @Bindable var updates: UpdateService
-
-    var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    status
-                    Spacer(minLength: 12)
-                    action
-                }
-                Toggle(L10n.t("Procurar atualizações e avisar por notificação", "Check for updates and notify me"),
-                       isOn: $updates.autoCheck)
-                Text(L10n.t("Usa o último build da main que passou no CI, baixado pelo GitHub CLI (gh) com a sua conta. Depois de atualizar, o macOS pode pedir de novo as permissões de Automação e Áudio.",
-                            "Uses the latest main build that passed CI, downloaded through the GitHub CLI (gh) with your account. After updating, macOS may ask again for Automation and Audio permissions."))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(6)
-        } label: {
-            Text(L10n.t("Atualizações", "Updates"))
-        }
-    }
-
-    @ViewBuilder private var status: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            switch updates.state {
-            case .idle:
-                Text(L10n.t("Versão da main: \(installed)", "Main version: \(installed)"))
-            case .checking:
-                Label(L10n.t("Procurando…", "Checking…"), systemImage: "arrow.triangle.2.circlepath")
-            case .upToDate:
-                Label(L10n.t("O Nimbo está atualizado (\(installed)).", "Nimbo is up to date (\(installed))."),
-                      systemImage: "checkmark.circle").foregroundStyle(.green)
-            case .available(let build, let comparison):
-                Label(availableTitle(comparison), systemImage: "arrow.down.circle")
-                Text(build.title.map { "\($0) · \(build.shortCommit)" } ?? build.shortCommit)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                if case .localChanges = comparison {
-                    Text(L10n.t("Esta cópia tem mudanças que não estão na main; atualizar troca por ela.",
-                                "This copy has changes that aren't on main; updating replaces it."))
-                        .font(.caption).foregroundStyle(.orange)
-                }
-            case .installing(let step):
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text(step) }
-            case .failed(let message):
-                Text(message).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            }
-            if let checked = updates.lastChecked, !updates.isBusy {
-                Text(L10n.t("Última verificação \(checked.formatted(.relative(presentation: .named)))",
-                            "Last checked \(checked.formatted(.relative(presentation: .named)))"))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder private var action: some View {
-        if updates.availableBuild != nil {
-            Button(L10n.t("Atualizar e reabrir", "Update and Relaunch")) { updates.installAvailable() }
-                .buttonStyle(.borderedProminent).disabled(updates.isBusy)
-        } else {
-            Button(L10n.t("Procurar agora", "Check Now")) { Task { await updates.check() } }
-                .disabled(updates.isBusy)
-        }
-    }
-
-    private var installed: String { updates.installedCommit.map { String($0.prefix(7)) } ?? "dev" }
-
-    private func availableTitle(_ comparison: UpdateCheck.Status) -> String {
-        switch comparison {
-        case .available(let commits):
-            commits == 1 ? L10n.t("1 mudança nova na main", "1 new change on main")
-                         : L10n.t("\(commits) mudanças novas na main", "\(commits) new changes on main")
-        default:
-            L10n.t("Versão da main disponível", "Main version available")
-        }
     }
 }

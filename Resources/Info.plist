@@ -14,5 +14,6 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>O Nimbo mostra a faixa atual e controla a reprodução no Apple Music ou Spotify quando você conectar o player.</string>
     <key>NSAudioCaptureUsageDescription</key><string>O Nimbo captura o áudio de cada aplicativo apenas para ajustar o volume individualmente. Nada é gravado nem sai do Mac.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>O Nimbo mostra na notch quando um dispositivo Bluetooth conecta ou desconecta.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>

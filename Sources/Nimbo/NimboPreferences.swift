@@ -14,6 +14,16 @@ final class NimboPreferences {
     var startTab: String { didSet { UserDefaults.standard.set(startTab, forKey: "general.startTab") } }
     var focusSound: Bool { didSet { UserDefaults.standard.set(focusSound, forKey: "focus.sound") } }
     var showTagline: Bool { didSet { UserDefaults.standard.set(showTagline, forKey: "general.showTagline") } }
+    /// O que a notch recolhida mostra quando nada está ao vivo.
+    var collapsedDisplay: CollapsedDisplay {
+        didSet { UserDefaults.standard.set(collapsedDisplay.storage, forKey: "general.collapsedDisplay") }
+    }
+    var collapsedCycleItems: Set<CollapsedItem> {
+        didSet { UserDefaults.standard.set(collapsedCycleItems.map(\.rawValue).sorted(), forKey: "general.collapsedCycleItems") }
+    }
+    var collapsedCycleInterval: Double {
+        didSet { UserDefaults.standard.set(collapsedCycleInterval, forKey: "general.collapsedCycleInterval") }
+    }
     /// Idioma escolhido; `nil` segue o idioma do macOS.
     var languageChoice: AppLanguage? {
         didSet {
@@ -39,6 +49,7 @@ final class NimboPreferences {
     private(set) var launchAtLoginError: String?
 
     static let collapseChoices: [Double] = [0.25, 0.45, 0.8, 1.5]
+    static let cycleIntervalChoices: [Double] = [3, 5, 10, 30]
 
     init() {
         let d = UserDefaults.standard
@@ -49,6 +60,11 @@ final class NimboPreferences {
         startTab = d.string(forKey: "general.startTab") ?? ""
         focusSound = d.object(forKey: "focus.sound") as? Bool ?? true
         showTagline = d.object(forKey: "general.showTagline") as? Bool ?? true
+        collapsedDisplay = CollapsedDisplay(storage: d.string(forKey: "general.collapsedDisplay"))
+        collapsedCycleItems = d.stringArray(forKey: "general.collapsedCycleItems")
+            .map { Set($0.compactMap(CollapsedItem.init(rawValue:))) } ?? [.battery, .weather, .clock]
+        let interval = d.double(forKey: "general.collapsedCycleInterval")
+        collapsedCycleInterval = Self.cycleIntervalChoices.contains(interval) ? interval : 5
         languageChoice = d.string(forKey: "general.language").flatMap(AppLanguage.init(rawValue:))
         display = d.string(forKey: "general.display") ?? NimboDisplay.automatic
         L10n.current = languageChoice ?? AppLanguage.preferred()

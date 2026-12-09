@@ -13,7 +13,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsItem: NSMenuItem!
     private var updateItem: NSMenuItem!
     private var quitItem: NSMenuItem!
-    private var updateItem: NSMenuItem!
     private var settings: SettingsWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -27,7 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller = PanelController(model: model)
         settings = SettingsWindowController(model: model)
         model.openSettings = { [weak self] section in self?.settings.show(section) }
-        model.updates.openSettings = { [weak self] in self?.settings.show(.about) }
         installApplicationMenu()
         installMenu()
         model.preferences.onLanguageChange = { [weak self] in
@@ -114,8 +112,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             updateItem.title = L10n.t("Procurar atualizações…", "Check for Updates…")
         }
         quitItem.title = L10n.t("Sair do Nimbo", "Quit Nimbo")
-        updateItem.title = model.updates.hasUpdate ? L10n.t("Atualizar o Nimbo…", "Update Nimbo…")
-                                                   : L10n.t("Procurar atualizações…", "Check for Updates…")
     }
 
     private func item(_ title: String, action: Selector, key: String = "") -> NSMenuItem {
@@ -138,15 +134,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func toggleQuiet() { model.agents.setDoNotDisturb(!model.agents.preferences.doNotDisturb) }
     @objc private func quit() { NSApp.terminate(nil) }
-    /// Com atualização pronta, instala; senão procura e mostra o resultado em Ajustes → Sobre.
-    @objc private func updateNimbo() {
-        if model.updates.hasUpdate {
-            model.updates.installAvailable()
-        } else {
-            settings.show(.about)
-            Task { await model.updates.check() }
-        }
-    }
     @objc private func screensChanged() {
         model.preferences.refreshDisplays()
         controller.moveToChosenDisplay()
@@ -174,8 +161,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 // `--list` / `--diagnose <bundle ID>`: diagnóstico do mixer, sem abrir o painel.
 MixerCommandLine.runIfRequested()
-// `--check-update` / `--install-update`: atualização pela main, sem abrir o painel.
-UpdateCommandLine.runIfRequested()
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)

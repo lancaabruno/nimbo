@@ -43,6 +43,7 @@ final class AppModel {
     let preferences = NimboPreferences()
     let agents = AgentMonitor()
     let updater = Updater()
+    let indicators = SystemIndicators()
     var tab: NotchTab = .focus
     var isExpanded = false
     private(set) var isFullscreen = false
@@ -76,6 +77,9 @@ final class AppModel {
                     ? L10n.t("Na tomada, \(power.label)", "Plugged in, \(power.label)")
                     : L10n.t("Na bateria, \(power.label)", "On battery, \(power.label)")))
         }
+        // Volume e brilho passam na frente de tudo; Bluetooth, foco do macOS e espelhamento
+        // são avisos de segundos, como a tomada.
+        candidates += indicators.activities
         if focus.isRunning {
             candidates.append(NotchActivity(
                 kind: .focus, priority: .liveActivity, symbol: "circle.dotted.circle.fill",
@@ -100,15 +104,60 @@ final class AppModel {
     /// O conteúdo que fica com o lugar: atividade ao vivo, música e então agentes.
     var frontActivity: NotchActivity? { NotchActivityResolver.front(of: activities) }
 
-    /// A notch recolhida cresce para caber o conteúdo ao vivo da vez.
+    /// Símbolos fixos antes da bateria (foco do macOS, espelhamento); cada um cresce a notch
+    /// dos dois lados, para a câmera continuar no centro.
+    static let statusSymbolWidth: CGFloat = 22
+
+    /// A notch recolhida cresce para caber o conteúdo ao vivo da vez, ou o item escolhido em
+    /// Ajustes quando nada está ao vivo.
     var collapsedWidth: CGFloat {
-        min(geometry.expandedWidth, geometry.collapsedWidth + (frontActivity?.collapsedExtraWidth ?? 0))
+        let symbols = CGFloat(statusSymbols(collapsed: true).count) * Self.statusSymbolWidth * 2
+        let content = isLive ? (frontActivity?.collapsedExtraWidth ?? 0) : CollapsedDisplay.extraWidth(for: collapsedRotation)
+        return min(geometry.expandedWidth, geometry.collapsedWidth + content + symbols)
     }
 
-    /// Chamado quando o conteúdo ao vivo muda de largura: a notch recolhida acompanha com a
+    // MARK: Notch recolhida sem nada ao vivo
+
+    /// Algo ao vivo ocupa o lado direito da câmera. O mascote dos agentes não ocupa.
+    var isLive: Bool { frontActivity.map { $0.kind != .agent } ?? false }
+
+    /// Itens que revezam na notch recolhida agora (um só, fora do modo revezar).
+    var collapsedRotation: [CollapsedItem] {
+        guard !isLive else { return [] }
+        var available: Set<CollapsedItem> = [.battery, .timer, .date, .clock]
+        if weather.forecast != nil { available.insert(.weather) }
+        if indicators.focusMode != nil { available.insert(.focusMode) }
+        return preferences.collapsedDisplay.rotation(cycleItems: preferences.collapsedCycleItems, available: available)
+    }
+
+    func collapsedItem(at date: Date) -> CollapsedItem? {
+        CollapsedDisplay.current(of: collapsedRotation, at: date, interval: preferences.collapsedCycleInterval)
+    }
+
+    /// Com algo ao vivo, a bateria continua ao lado só se ela é o item escolhido, como antes.
+    var batteryBesideLiveActivity: Bool { preferences.collapsedDisplay == .item(.battery) }
+
+    /// Foco do macOS e espelhamento antes da bateria. Recolhida com o foco do macOS como item
+    /// escolhido, o símbolo do foco não se repete.
+    func statusSymbols(collapsed: Bool) -> [(symbol: String, label: String)] {
+        let symbols = indicators.statusSymbols
+        guard collapsed, collapsedRotation == [.focusMode], let mode = indicators.focusMode else { return symbols }
+        return symbols.filter { $0.symbol != mode.symbol || $0.label != mode.name }
+    }
+
+    /// Avisos do sistema deixam a notch recolhida um pouco mais alta (5%) para respirar.
+    var collapsedHeight: CGFloat {
+        frontActivity?.collapsedHeight(header: geometry.headerHeight) ?? geometry.headerHeight
+    }
+
+    /// Altura da linha do cabeçalho: a da notch recolhida, ou a de sempre com o painel aberto.
+    var headerRowHeight: CGFloat { isExpanded ? geometry.headerHeight : collapsedHeight }
+
+    /// Chamado quando o conteúdo ao vivo muda de tamanho: a notch recolhida acompanha com a
     /// mesma mola da expansão, preservando a velocidade de um movimento em curso.
     func activityWidthChanged() {
-        guard !isExpanded, abs(presentationWidth - collapsedWidth) > 0.5 else { return }
+        guard !isExpanded, abs(presentationWidth - collapsedWidth) > 0.5
+                || abs(presentationHeight - collapsedHeight) > 0.5 else { return }
         expansionChanged?()
     }
 
@@ -131,7 +180,7 @@ final class AppModel {
         return isNimbus ? nimbusWidth : geometry.expandedWidth
     }
     var targetHeight: CGFloat {
-        guard isExpanded else { return geometry.headerHeight }
+        guard isExpanded else { return collapsedHeight }
         return geometry.headerHeight + targetBodyHeight
     }
     var backgroundOpacity: Double {
@@ -168,6 +217,21 @@ final class AppModel {
             if self.isNimbus && self.isExpanded { self.collapse(force: true) }
             else if !self.isHovering { self.hover(false) }
         }
+        indicators.airDrop.onRequest = { [weak self] in self?.showNimbus() }
+        indicators.airDrop.onCleared = { [weak self] in
+            guard let self else { return }
+            if self.isNimbus && self.isExpanded && !self.agents.needsDecision { self.collapse(force: true) }
+            else if !self.isHovering { self.hover(false) }
+        }
+    }
+
+    /// Algo espera sua resposta fora dos agentes (AirDrop): abre só o Nimbus, inclusive em tela
+    /// cheia. Com o painel aberto, troca o painel pela caixa do pedido.
+    func showNimbus() {
+        collapseTask?.cancel()
+        isNimbus = true
+        isExpanded = true
+        expansionChanged?()
     }
 
     /// Abas na ordem, sem as que o usuário escondeu (sempre ao menos uma).
@@ -222,7 +286,7 @@ final class AppModel {
 
     func collapse(force: Bool = false) {
         guard force || ((!isPinned || isFullscreen) && !shelf.isChoosing && !isDropTargeted
-                        && !agents.needsDecision) else { return }
+                        && !agents.needsDecision && indicators.airDrop.request == nil) else { return }
         collapseTask?.cancel()
         guard isExpanded else { return }
         isExpanded = false
@@ -261,6 +325,6 @@ final class AppModel {
         updater.stop()
         mixer.tearDownAllTaps()
         agents.stop()
-        updates.stop()
+        indicators.stop()
     }
 }
