@@ -154,19 +154,13 @@ struct NotchView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: model.geometry.cameraWidth)
-            HStack(spacing: 6) {
-                activityDetail
-                statusSymbols
-                Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit()
-                    .frame(width: 30 * model.revealProgress, alignment: .trailing)
-                    .opacity(model.revealProgress).clipped()
-                HStack(spacing: 2) {
-                    if model.power.isCharging {
-                        Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold))
-                    }
-                    Image(systemName: model.power.symbol).font(.system(size: 16))
+            // Alinhado aos minutos (e às trocas do revezamento), para o relógio virar na hora certa.
+            TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: idleRefreshInterval)) { context in
+                HStack(spacing: 6) {
+                    activityDetail
+                    statusSymbols
+                    trailingContent(at: context.date)
                 }
-                .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.accent)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .accessibilityElement(children: .ignore)
@@ -189,7 +183,10 @@ struct NotchView: View {
         let activity = model.frontActivity
         let live = activity?.kind == .agent ? nil : activity?.accessibilityLabel
         let battery = L10n.t("bateria \(model.power.label)", "battery \(model.power.label)")
-        return ["Nimbo", live, battery].compactMap { $0 }.joined(separator: ", ")
+        let now = Date()
+        let idle = isCollapsedLook ? model.collapsedItem(at: now)
+            .flatMap { CollapsedItemView.accessibilityLabel(for: $0, at: now, model: model) } : nil
+        return ["Nimbo", live, idle, battery].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Com o painel aberto há espaço para os dois: o conteúdo ao vivo e o mascote, que aparece
@@ -242,10 +239,57 @@ struct NotchView: View {
         }
     }
 
+    private var isCollapsedLook: Bool { model.revealProgress < 0.5 }
+
+    private var idleRefreshInterval: Double {
+        model.preferences.collapsedDisplay == .cycle ? model.preferences.collapsedCycleInterval : 60
+    }
+
+    /// Ponta direita: aberta, sempre a bateria. Recolhida, o item escolhido em Ajustes, ou a
+    /// bateria ao lado do conteúdo ao vivo se ela é a escolhida.
+    @ViewBuilder private func trailingContent(at date: Date) -> some View {
+        if !isCollapsedLook || (model.isLive && model.batteryBesideLiveActivity) {
+            battery
+        } else if !model.isLive, let item = model.collapsedItem(at: date) {
+            // No revezamento, o item da vez sobe e sai por cima enquanto o próximo entra por baixo.
+            // A animação fica no contêiner, que permanece: é ele que vê o item trocar.
+            ZStack {
+                Group {
+                    if item == .battery { battery } else { CollapsedItemView(item: item, date: date, model: model) }
+                }
+                .id(item)
+                .transition(cycleTransition)
+            }
+            .clipped()
+            .animation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(duration: 0.45, bounce: 0.15), value: item)
+        }
+    }
+
+    /// Sobe para sair e entra de baixo; com Reduzir Movimento, só esmaece.
+    private var cycleTransition: AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                              removal: .move(edge: .top).combined(with: .opacity))
+    }
+
+    private var battery: some View {
+        HStack(spacing: 6) {
+            Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit()
+                .frame(width: 30 * model.revealProgress, alignment: .trailing)
+                .opacity(model.revealProgress).clipped()
+            HStack(spacing: 2) {
+                if model.power.isCharging {
+                    Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold))
+                }
+                Image(systemName: model.power.symbol).font(.system(size: 16))
+            }
+            .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.accent)
+        }
+    }
+
     /// Foco do macOS e espelhamento ligados: ficam antes da bateria, no lugar dos itens que o
     /// Nimbo escondeu da barra de menus.
     @ViewBuilder private var statusSymbols: some View {
-        ForEach(model.indicators.statusSymbols, id: \.symbol) { item in
+        ForEach(model.statusSymbols(collapsed: isCollapsedLook), id: \.symbol) { item in
             Image(systemName: item.symbol).font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Palette.accent)
                 .frame(width: AppModel.statusSymbolWidth - 6)

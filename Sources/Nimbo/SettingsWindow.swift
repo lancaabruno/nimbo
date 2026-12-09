@@ -174,6 +174,30 @@ private struct GeneralSettings: View {
                 }
                 Toggle(L10n.t("Mostrar a frase no rodapé", "Show the footer tagline"), isOn: $preferences.showTagline)
             }
+            Section(L10n.t("Notch recolhida", "Collapsed notch")) {
+                Picker(L10n.t("Mostrar à direita da câmera", "Show right of the camera"), selection: $preferences.collapsedDisplay) {
+                    ForEach(CollapsedItem.allCases) { Text($0.title).tag(CollapsedDisplay.item($0)) }
+                    Divider()
+                    Text(L10n.t("Nada", "Nothing")).tag(CollapsedDisplay.nothing)
+                    Text(L10n.t("Revezar entre itens", "Cycle through items")).tag(CollapsedDisplay.cycle)
+                }
+                if preferences.collapsedDisplay == .cycle {
+                    ForEach(CollapsedItem.allCases) { item in
+                        Toggle(item.title, isOn: Binding(
+                            get: { preferences.collapsedCycleItems.contains(item) },
+                            set: { on in
+                                if on { preferences.collapsedCycleItems.insert(item) }
+                                else { preferences.collapsedCycleItems.remove(item) }
+                            }))
+                    }
+                    Picker(L10n.t("Trocar a cada", "Switch every"), selection: $preferences.collapsedCycleInterval) {
+                        ForEach(NimboPreferences.cycleIntervalChoices, id: \.self) { Text("\(Int($0)) s").tag($0) }
+                    }
+                }
+                Text(L10n.t("Volume, música, timer em andamento e outros avisos ao vivo passam na frente. Clima e Foco do macOS só aparecem quando há o que mostrar.",
+                            "Volume, music, a running timer and other live alerts take this spot while they're on. Weather and macOS Focus only show when there's something to show."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section(L10n.t("Abas", "Tabs")) {
                 ForEach(NotchTab.allCases, id: \.self) { tab in
                     Toggle(isOn: Binding(

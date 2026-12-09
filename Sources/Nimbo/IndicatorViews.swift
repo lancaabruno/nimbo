@@ -64,3 +64,56 @@ struct AirDropCard: View {
         .accessibilityLabel(L10n.t("Pedido de AirDrop", "AirDrop request"))
     }
 }
+
+/// O item escolhido para a notch recolhida quando nada está ao vivo (Ajustes → Geral → Notch).
+struct CollapsedItemView: View {
+    let item: CollapsedItem
+    let date: Date
+    var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+            }
+            Text(text).font(.system(size: 11, weight: .medium)).monospacedDigit()
+                .foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
+        }
+        .frame(maxWidth: item.contentWidth, alignment: .trailing)
+        .accessibilityHidden(true)
+    }
+
+    private var symbol: String? {
+        switch item {
+        case .weather: model.weather.forecast?.condition.symbol
+        case .timer: model.focus.isRunning ? "circle.dotted.circle.fill" : "timer"
+        case .focusMode: model.indicators.focusMode?.symbol
+        case .battery, .date, .clock: nil
+        }
+    }
+
+    private var text: String {
+        switch item {
+        case .weather: model.weather.forecast.map { "\(Int($0.current.temperature_2m.rounded()))°" } ?? ""
+        case .timer: model.focus.display
+        case .focusMode: model.indicators.focusMode?.name ?? ""
+        case .date: date.formatted(.dateTime.weekday(.abbreviated).day().locale(L10n.current.locale))
+        case .clock: date.formatted(date: .omitted, time: .shortened)
+        case .battery: model.power.label
+        }
+    }
+
+    /// Para o VoiceOver, no rótulo único do cabeçalho.
+    static func accessibilityLabel(for item: CollapsedItem, at date: Date, model: AppModel) -> String? {
+        switch item {
+        case .battery: nil // a bateria já está no rótulo
+        case .weather: model.weather.forecast.map {
+            "\($0.condition.label), \(Int($0.current.temperature_2m.rounded()))°" }
+        case .timer: L10n.t("Timer de foco \(model.focus.display)", "Focus timer \(model.focus.display)")
+        case .focusMode: model.indicators.focusMode.map { L10n.t("\($0.name) ativado", "\($0.name) on") }
+        case .date: date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(L10n.current.locale))
+        case .clock: date.formatted(date: .omitted, time: .shortened)
+        }
+    }
+}

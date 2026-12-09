@@ -108,11 +108,41 @@ final class AppModel {
     /// dos dois lados, para a câmera continuar no centro.
     static let statusSymbolWidth: CGFloat = 22
 
-    /// A notch recolhida cresce para caber o conteúdo ao vivo da vez.
+    /// A notch recolhida cresce para caber o conteúdo ao vivo da vez, ou o item escolhido em
+    /// Ajustes quando nada está ao vivo.
     var collapsedWidth: CGFloat {
-        let symbols = CGFloat(indicators.statusSymbols.count) * Self.statusSymbolWidth * 2
-        return min(geometry.expandedWidth,
-                   geometry.collapsedWidth + (frontActivity?.collapsedExtraWidth ?? 0) + symbols)
+        let symbols = CGFloat(statusSymbols(collapsed: true).count) * Self.statusSymbolWidth * 2
+        let content = isLive ? (frontActivity?.collapsedExtraWidth ?? 0) : CollapsedDisplay.extraWidth(for: collapsedRotation)
+        return min(geometry.expandedWidth, geometry.collapsedWidth + content + symbols)
+    }
+
+    // MARK: Notch recolhida sem nada ao vivo
+
+    /// Algo ao vivo ocupa o lado direito da câmera. O mascote dos agentes não ocupa.
+    var isLive: Bool { frontActivity.map { $0.kind != .agent } ?? false }
+
+    /// Itens que revezam na notch recolhida agora (um só, fora do modo revezar).
+    var collapsedRotation: [CollapsedItem] {
+        guard !isLive else { return [] }
+        var available: Set<CollapsedItem> = [.battery, .timer, .date, .clock]
+        if weather.forecast != nil { available.insert(.weather) }
+        if indicators.focusMode != nil { available.insert(.focusMode) }
+        return preferences.collapsedDisplay.rotation(cycleItems: preferences.collapsedCycleItems, available: available)
+    }
+
+    func collapsedItem(at date: Date) -> CollapsedItem? {
+        CollapsedDisplay.current(of: collapsedRotation, at: date, interval: preferences.collapsedCycleInterval)
+    }
+
+    /// Com algo ao vivo, a bateria continua ao lado só se ela é o item escolhido, como antes.
+    var batteryBesideLiveActivity: Bool { preferences.collapsedDisplay == .item(.battery) }
+
+    /// Foco do macOS e espelhamento antes da bateria. Recolhida com o foco do macOS como item
+    /// escolhido, o símbolo do foco não se repete.
+    func statusSymbols(collapsed: Bool) -> [(symbol: String, label: String)] {
+        let symbols = indicators.statusSymbols
+        guard collapsed, collapsedRotation == [.focusMode], let mode = indicators.focusMode else { return symbols }
+        return symbols.filter { $0.symbol != mode.symbol || $0.label != mode.name }
     }
 
     /// Avisos do sistema deixam a notch recolhida um pouco mais alta (5%) para respirar.
