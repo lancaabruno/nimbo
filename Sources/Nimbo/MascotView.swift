@@ -103,6 +103,7 @@ struct PetRenderer {
         case .nimbo: MascotRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
         case .bittie: BittieRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
         case .blake: BlakeRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
+        case .zen: ZenRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
         }
     }
 }

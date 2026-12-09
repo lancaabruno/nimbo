@@ -4,7 +4,7 @@ import NimboCore
 import NimboMixer
 
 enum NotchTab: String, CaseIterable {
-    case focus = "Foco", weather = "Clima", music = "Música", volume = "Volume", agents = "Agentes"
+    case focus = "Foco", weather = "Clima", music = "Música", overview = "Resumo", volume = "Volume", agents = "Agentes"
     case files = "Arquivos", notes = "Notas"
     var symbol: String {
         switch self {
@@ -12,6 +12,7 @@ enum NotchTab: String, CaseIterable {
         case .focus: "circle.dotted"
         case .weather: "cloud.sun"
         case .music: "music.note"
+        case .overview: "square.grid.2x2"
         case .volume: "slider.vertical.3"
         case .files: "tray"
         case .notes: "note.text"
@@ -23,6 +24,7 @@ enum NotchTab: String, CaseIterable {
         case .focus: L10n.t("Foco", "Focus")
         case .weather: L10n.t("Clima", "Weather")
         case .music: L10n.t("Música", "Music")
+        case .overview: L10n.t("Resumo", "Overview")
         case .volume: "Volume"
         case .agents: L10n.t("Agentes", "Agents")
         case .files: L10n.t("Arquivos", "Files")
@@ -236,10 +238,60 @@ final class AppModel {
         expansionChanged?()
     }
 
+    /// Todas as abas, na ordem escolhida pelo usuário.
+    var orderedTabs: [NotchTab] {
+        TabOrder.resolve(saved: preferences.tabOrder, all: NotchTab.allCases.map(\.rawValue))
+            .compactMap(NotchTab.init(rawValue:))
+    }
+
     /// Abas na ordem, sem as que o usuário escondeu (sempre ao menos uma).
     var visibleTabs: [NotchTab] {
-        let visible = NotchTab.allCases.filter { !preferences.hiddenTabs.contains($0.rawValue) }
+        let visible = orderedTabs.filter { !preferences.hiddenTabs.contains($0.rawValue) }
         return visible.isEmpty ? [.focus] : visible
+    }
+
+    func moveTab(_ tab: NotchTab, by offset: Int) {
+        preferences.tabOrder = TabOrder.move(tab.rawValue, by: offset, in: orderedTabs.map(\.rawValue))
+    }
+
+    func setTab(_ tab: NotchTab, visible: Bool) {
+        if visible { preferences.hiddenTabs.remove(tab.rawValue) }
+        else if visibleTabs.count > 1 { preferences.hiddenTabs.insert(tab.rawValue) }
+        ensureVisibleTab()
+    }
+
+    func restoreTabs() {
+        preferences.tabOrder = []
+        preferences.hiddenTabs = []
+    }
+
+    // MARK: Redimensionar pelo canto
+
+    /// Arrastando o canto do painel aberto: ele não recolhe nem se o mouse sair.
+    private(set) var isResizing = false
+    @ObservationIgnored private var resizeStart: (mouse: CGPoint, width: Double, height: Double)?
+
+    /// O painel cresce dos dois lados (fica centrado na câmera), então a largura anda o dobro do
+    /// mouse e o canto acompanha o cursor. Posições em coordenadas de tela, que não mudam quando
+    /// a janela muda de tamanho no meio do arrasto.
+    func resize(to mouse: CGPoint, horizontalSign: Double) {
+        if resizeStart == nil {
+            resizeStart = (mouse, appearance.expandedWidth, appearance.expandedHeight)
+            isResizing = true
+        }
+        guard let start = resizeStart else { return }
+        let width = start.width + Double(mouse.x - start.mouse.x) * 2 * horizontalSign
+        let height = start.height - Double(mouse.y - start.mouse.y)
+        let clampedWidth = min(NotchGeometry.widthRange.upperBound, max(NotchGeometry.widthRange.lowerBound, width.rounded()))
+        let clampedHeight = min(NotchGeometry.heightRange.upperBound, max(NotchGeometry.heightRange.lowerBound, height.rounded()))
+        if clampedWidth != appearance.expandedWidth { appearance.expandedWidth = clampedWidth }
+        if clampedHeight != appearance.expandedHeight { appearance.expandedHeight = clampedHeight }
+    }
+
+    func endResize() {
+        resizeStart = nil
+        isResizing = false
+        if !isHovering { hover(false) }
     }
 
     /// Se a aba atual foi escondida, vai para a primeira visível.
@@ -287,7 +339,7 @@ final class AppModel {
     }
 
     func collapse(force: Bool = false) {
-        guard force || ((!isPinned || isFullscreen) && !shelf.isChoosing && !isDropTargeted
+        guard force || ((!isPinned || isFullscreen) && !shelf.isChoosing && !isDropTargeted && !isResizing
                         && !agents.needsDecision && indicators.airDrop.request == nil) else { return }
         collapseTask?.cancel()
         guard isExpanded else { return }

@@ -101,7 +101,8 @@ struct MascotPicker: View {
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(selected ? color.color : Color.clear, lineWidth: 2))
                 Text(pet.name).font(.system(size: 12, weight: .semibold))
-                Text(pet.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(pet.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .contentShape(Rectangle())
         }

@@ -198,23 +198,19 @@ private struct GeneralSettings: View {
                             "Volume, music, a running timer and other live alerts take this spot while they're on. Weather and macOS Focus only show when there's something to show."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section(L10n.t("Abas", "Tabs")) {
-                ForEach(NotchTab.allCases, id: \.self) { tab in
-                    Toggle(isOn: Binding(
-                        get: { !preferences.hiddenTabs.contains(tab.rawValue) },
-                        set: { visible in
-                            if visible { preferences.hiddenTabs.remove(tab.rawValue) }
-                            else if model.visibleTabs.count > 1 { preferences.hiddenTabs.insert(tab.rawValue) }
-                            model.ensureVisibleTab()
-                        })) {
-                        Label(tab.title, systemImage: tab.symbol)
-                    }
-                    .disabled(model.visibleTabs == [tab])
-                }
+            Section {
+                TabArrangementEditor(model: model)
                 Picker(L10n.t("Aba ao abrir o Nimbo", "Tab when Nimbo opens"), selection: $preferences.startTab) {
                     Text(L10n.t("Primeira visível", "First visible")).tag("")
                     ForEach(model.visibleTabs, id: \.self) { tab in Text(tab.title).tag(tab.rawValue) }
                 }
+                Button(L10n.t("Ordem padrão", "Default order")) { model.restoreTabs() }
+            } header: {
+                Text(L10n.t("Abas", "Tabs"))
+            } footer: {
+                Text(L10n.t("Use as setas para reorganizar e a chave para mostrar ou esconder cada aba.",
+                            "Use the arrows to reorder and the switch to show or hide each tab."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -329,6 +325,18 @@ private struct AppearanceSettingsView: View {
                 slider(L10n.t("Largura", "Width"), value: $settings.expandedWidth, range: NotchGeometry.widthRange) { "\(Int($0.rounded())) pt" }
                 slider(L10n.t("Altura", "Height"), value: $settings.expandedHeight, range: NotchGeometry.heightRange) { "\(Int($0.rounded())) pt" }
                 Button(L10n.t("Tamanho padrão (480 × 320)", "Default size (480 × 320)")) { settings.restoreDimensions() }
+                Text(L10n.t("Dica: arraste um dos cantos de baixo do painel aberto para mudar o tamanho direto na notch.",
+                            "Tip: drag either bottom corner of the open panel to resize it right in the notch."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L10n.t("Liquid Glass", "Liquid Glass")) {
+                Toggle(L10n.t("Vidro no painel aberto", "Glass on the open panel"), isOn: $settings.expandedGlass)
+                    .disabled(!AppearanceSettings.supportsGlass)
+                Text(!AppearanceSettings.supportsGlass
+                     ? L10n.t("Requer macOS 26 ou posterior.", "Requires macOS 26 or later.")
+                     : L10n.t("O painel aberto ganha o vidro do macOS; a opacidade abaixo vira a tinta escura sobre ele. A notch recolhida continua preta.",
+                              "The open panel gets the macOS glass; the opacity below becomes the dark tint over it. The collapsed notch stays black."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section(L10n.t("Opacidade do fundo", "Background opacity")) {
                 slider(L10n.t("Painel aberto", "Open panel"), value: $settings.expandedOpacity, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
