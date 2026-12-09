@@ -38,7 +38,7 @@ struct AgentsView: View {
                 Label(agents.preferences.doNotDisturb ? L10n.t("Não perturbe", "Do Not Disturb") : L10n.t("Avisos ligados", "Alerts on"),
                       systemImage: agents.preferences.doNotDisturb ? "moon.fill" : "bell")
                     .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(agents.preferences.doNotDisturb ? Palette.mint : Palette.muted)
+                    .foregroundStyle(agents.preferences.doNotDisturb ? Palette.accent : Palette.muted)
             }
             .buttonStyle(.plain)
             .help(L10n.t("Não perturbe: sem sons, sem abrir a notch e permissões ficam no terminal", "Do Not Disturb: no sounds, the notch stays closed and permissions stay in the terminal"))
@@ -77,7 +77,7 @@ struct AgentsView: View {
             Text(detail).font(.system(size: 10)).foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             Button(L10n.t("Abrir Ajustes", "Open Settings"), action: openSettings)
-                .buttonStyle(.plain).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.mint)
+                .buttonStyle(.plain).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.accent)
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,7 +113,7 @@ private struct SessionRow: View {
         case .waiting: .orange
         case .error: Color(red: 1, green: 0.45, blue: 0.45)
         case .idle: Palette.muted
-        default: Palette.mint
+        default: Palette.accent
         }
     }
 
@@ -121,7 +121,7 @@ private struct SessionRow: View {
         HStack(spacing: 9) {
             Image(systemName: session.agent == .claude ? "sparkle" : "chevron.left.forwardslash.chevron.right")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Palette.mint)
+                .foregroundStyle(Palette.accent)
                 .frame(width: 22, height: 22)
                 .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 6))
                 .accessibilityLabel(session.agent.displayName)
@@ -189,7 +189,7 @@ struct PermissionCard: View {
                 Button { agents.decide(permission.id, allow: true) } label: {
                     Text(L10n.t("Permitir", "Allow")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity).frame(height: 26)
-                        .background(Palette.mint, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.accent, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .keyboardShortcut(.defaultAction)
                 Button { agents.decide(permission.id, allow: false) } label: {
@@ -245,7 +245,7 @@ struct QuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: "questionmark.bubble.fill").foregroundStyle(Palette.mint)
+                Image(systemName: "questionmark.bubble.fill").foregroundStyle(Palette.accent)
                 Text("\(permission.agent.displayName) · \(permission.project)")
                     .font(.system(size: 11, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 4)
@@ -262,7 +262,7 @@ struct QuestionCard: View {
                 Button { agents.answer(permission.id, answers: Dictionary(uniqueKeysWithValues: questions.map { ($0.question, answer(for: $0)) })) } label: {
                     Text(L10n.t("Responder", "Answer")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity).frame(height: 26)
-                        .background(Palette.mint.opacity(isComplete ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.accent.opacity(isComplete ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 8))
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!isComplete)
@@ -276,7 +276,7 @@ struct QuestionCard: View {
         }
         .padding(10)
         .background(Color(red: 0.05, green: 0.18, blue: 0.15).opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.mint.opacity(0.45), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.accent.opacity(0.45), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.t("Pergunta de \(permission.agent.displayName)", "Question from \(permission.agent.displayName)"))
     }
@@ -285,7 +285,7 @@ struct QuestionCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 if !question.header.isEmpty {
-                    Text(question.header.uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.mint)
+                    Text(question.header.uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.accent)
                 }
                 if question.multiSelect {
                     Text(L10n.t("várias opções", "multiple choice")).font(.system(size: 8)).foregroundStyle(Palette.muted)
@@ -301,7 +301,7 @@ struct QuestionCard: View {
                               ? (isOn ? "checkmark.square.fill" : "square")
                               : (isOn ? "largecircle.fill.circle" : "circle"))
                             .font(.system(size: 11))
-                            .foregroundStyle(isOn ? Palette.mint : Palette.muted)
+                            .foregroundStyle(isOn ? Palette.accent : Palette.muted)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(option.label).font(.system(size: 11, weight: isOn ? .semibold : .regular))
                             if !option.detail.isEmpty {
@@ -311,7 +311,7 @@ struct QuestionCard: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(isOn ? Palette.mint.opacity(0.12) : Color.black.opacity(0.25),
+                    .background(isOn ? Palette.accent.opacity(0.12) : Color.black.opacity(0.25),
                                 in: RoundedRectangle(cornerRadius: 7))
                     .contentShape(Rectangle())
                 }
@@ -371,7 +371,7 @@ struct PromptCard: View {
                     Label(session.agent == .claude ? L10n.t("Ir para o Claude", "Go to Claude") : L10n.t("Ir para o agente", "Go to the agent"), systemImage: "arrow.up.forward.app")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity).frame(height: 26)
-                        .background(Palette.mint, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.accent, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .keyboardShortcut(.defaultAction)
                 Button { agents.dismissPrompt(session) } label: {

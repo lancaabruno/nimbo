@@ -35,7 +35,10 @@ struct NotchView: View {
         switch model.tab {
         case .focus: return compact ? 176 : 208
         case .weather: return compact ? 184 : 208
-        case .music: return model.music.message == nil ? 184 : 224
+        // Com a faixa anunciada mas sem permissão, a aba ganha o botão de conectar sob os controles.
+        case .music:
+            let connect = model.music.isRunning && !model.music.isAuthorized && model.music.snapshot != nil
+            return (model.music.message == nil ? 184 : 224) + (connect ? 34 : 0)
         case .volume: return 176
         case .agents: return model.agents.preferredHeight
         case .files: return 190
@@ -86,7 +89,7 @@ struct NotchView: View {
         .frame(width: model.presentationWidth, height: model.presentationHeight, alignment: .top)
         .background(NotchShape().fill(.black.opacity(surfaceOpacity)))
         .clipShape(NotchShape())
-        .overlay(NotchShape().stroke(model.isDropTargeted ? Palette.mint : .clear, lineWidth: 1))
+        .overlay(NotchShape().stroke(model.isDropTargeted ? Palette.accent : .clear, lineWidth: 1))
         .contentShape(NotchShape())
         .environment(\.panelSurfaceOpacity, surfaceOpacity)
         .opacity(model.visibility)
@@ -102,6 +105,8 @@ struct NotchView: View {
         .onChange(of: model.isDropTargeted) { _, targeted in
             if targeted { model.tab = .files; model.expand() }
         }
+        // O conteúdo ao vivo entra e sai: a notch recolhida acompanha a largura com a mesma mola.
+        .onChange(of: model.collapsedWidth) { _, _ in model.activityWidthChanged() }
         .onExitCommand { model.collapse(force: true) }
         // A janela muda de tamanho antes de o SwiftUI aplicar o novo tamanho; centralizado, o conteúdo
         // antigo descia e deixava uma faixa vazia no topo durante a animação. Preso ao topo, não desce.
@@ -133,7 +138,8 @@ struct NotchView: View {
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
-                headerIcon
+                activityGlyph
+                mascotBesideActivity
                 Text(model.isNimbus ? "nimbus" : "nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .frame(width: (model.isNimbus ? 54 : 44) * model.revealProgress, alignment: .leading)
@@ -142,6 +148,7 @@ struct NotchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: model.geometry.cameraWidth)
             HStack(spacing: 6) {
+                activityDetail
                 Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit()
                     .frame(width: 30 * model.revealProgress, alignment: .trailing)
                     .opacity(model.revealProgress).clipped()
@@ -151,7 +158,7 @@ struct NotchView: View {
                     }
                     Image(systemName: model.power.symbol).font(.system(size: 16))
                 }
-                .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.mint)
+                .foregroundStyle(model.power.percentage.map { $0 < 20 } == true ? .orange : Palette.accent)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .accessibilityElement(children: .ignore)
@@ -164,9 +171,71 @@ struct NotchView: View {
         .onTapGesture { tapHeader() }
         .help(model.isNimbus ? L10n.t("Abrir o painel completo", "Open the full panel") : "")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.t("Nimbo, bateria \(model.power.label)", "Nimbo, battery \(model.power.label)"))
+        .accessibilityLabel(headerLabel)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { tapHeader() }
+    }
+
+    /// O cabeçalho é um só elemento para o VoiceOver: Nimbo, o conteúdo ao vivo e a bateria.
+    private var headerLabel: String {
+        let activity = model.frontActivity
+        let live = activity?.kind == .agent ? nil : activity?.accessibilityLabel
+        let battery = L10n.t("bateria \(model.power.label)", "battery \(model.power.label)")
+        return ["Nimbo", live, battery].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// Com o painel aberto há espaço para os dois: o conteúdo ao vivo e o mascote, que aparece
+    /// junto com a revelação. Recolhida, a notch mostra só quem está na frente.
+    @ViewBuilder private var mascotBesideActivity: some View {
+        // Fora da hierarquia enquanto recolhida: um filho de largura zero ainda gastaria o
+        // espaçamento da pilha, e a borda recolhida não tem esse espaço de sobra.
+        if let activity = model.frontActivity, activity.kind != .agent, model.revealProgress > 0.01,
+           model.agents.preferences.isEnabled, model.agents.preferences.mascotInNotch {
+            headerIcon
+                .frame(width: 22 * model.revealProgress)
+                .opacity(model.revealProgress).clipped()
+        }
+    }
+
+    /// À esquerda da câmera: a capa, o ícone da atividade ou o mascote, nessa ordem de prioridade.
+    @ViewBuilder private var activityGlyph: some View {
+        if let activity = model.frontActivity, activity.kind != .agent {
+            if activity.kind == .music, let artwork = model.music.artwork {
+                Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: activity.symbol).font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Palette.accent).frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            headerIcon
+        }
+    }
+
+    /// À direita da câmera, antes da bateria: o tempo que falta, a carga ou a onda da música.
+    @ViewBuilder private var activityDetail: some View {
+        if let activity = model.frontActivity {
+            if activity.kind == .music {
+                musicWave
+            } else if let detail = activity.detail {
+                Text(detail).font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(Palette.accent).fixedSize().accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// A onda só informa o estado real: pulsa tocando e para em pausa. Parada também quando
+    /// ninguém pode ver (tela cheia, tela apagada) ou com Reduzir Movimento.
+    private var musicWave: some View {
+        let playing = model.music.nowPlaying != nil && !reduceMotion
+            && model.visibility > 0.01 && !model.displaysAsleep
+        return Image(systemName: "waveform").font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Palette.accent)
+            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: playing)
+            .accessibilityHidden(true)
     }
 
     /// No Nimbus o topo abre o painel completo; nos outros estados, abre ou fecha.
@@ -190,7 +259,7 @@ struct NotchView: View {
         } else {
             Image(systemName: model.focus.isRunning ? "circle.dotted.circle.fill" : "cloud.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.mint)
+                .foregroundStyle(Palette.accent)
         }
     }
 
@@ -221,12 +290,12 @@ struct NotchView: View {
     private var footer: some View {
         HStack {
             if model.preferences.showTagline {
-                Circle().fill(Palette.mint).frame(width: 4, height: 4)
+                Circle().fill(Palette.accent).frame(width: 4, height: 4)
                 Text(L10n.t("Um pouco mais de espaço mental.", "A little more headspace.")).font(.system(size: 10)).foregroundStyle(Palette.muted)
             }
             Spacer()
             if model.agents.preferences.doNotDisturb {
-                Image(systemName: "moon.fill").font(.system(size: 10)).foregroundStyle(Palette.mint)
+                Image(systemName: "moon.fill").font(.system(size: 10)).foregroundStyle(Palette.accent)
                     .help(L10n.t("Não perturbe ativo", "Do Not Disturb on")).accessibilityLabel(L10n.t("Não perturbe ativo", "Do Not Disturb on"))
             }
             Button { model.openSettings?(.general) } label: {
@@ -239,7 +308,7 @@ struct NotchView: View {
             .accessibilityLabel(L10n.t("Ajustes do Nimbo", "Nimbo Settings"))
             Button { model.togglePin() } label: {
                 Image(systemName: model.isPinned ? "pin.fill" : "pin")
-                    .foregroundStyle(model.isPinned ? Palette.mint : Palette.muted)
+                    .foregroundStyle(model.isPinned ? Palette.accent : Palette.muted)
             }
             .buttonStyle(.plain)
             .help(model.isPinned ? L10n.t("Desafixar painel", "Unpin panel") : L10n.t("Manter painel aberto", "Keep panel open"))
@@ -274,7 +343,7 @@ struct FocusView: View {
                     HStack(alignment: .center, spacing: compact ? 8 : 16) {
                         Text(timer.display)
                             .font(.system(size: compact ? 40 : 48, weight: .light, design: .rounded)).monospacedDigit()
-                            .tracking(-1).foregroundStyle(Palette.mint).fixedSize()
+                            .tracking(-1).foregroundStyle(Palette.accent).fixedSize()
                             .accessibilityLabel(L10n.t("Tempo restante: \(timer.display)", "Time remaining: \(timer.display)"))
                         Spacer(minLength: 0)
                         Button { timer.toggle() } label: {
@@ -282,13 +351,13 @@ struct FocusView: View {
                                 .font(.system(size: 16, weight: .semibold))
                                 .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
                                 .foregroundStyle(.black)
-                                .background(Palette.mint, in: Circle())
+                                .background(Palette.accent, in: Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(timer.isRunning ? L10n.t("Pausar foco", "Pause focus") : L10n.t("Iniciar foco", "Start focus"))
                     }
                     Text(timer.statusText).font(.system(size: 10)).foregroundStyle(Palette.muted)
-                    ProgressView(value: timer.progress).tint(Palette.mint).scaleEffect(x: 1, y: 0.6)
+                    ProgressView(value: timer.progress).tint(Palette.accent).scaleEffect(x: 1, y: 0.6)
                 }
                 .padding(compact ? 12 : 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -311,7 +380,7 @@ struct FocusView: View {
                         }
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(timer.completedToday)").font(.system(size: 24, weight: .light)).foregroundStyle(Palette.mint)
+                        Text("\(timer.completedToday)").font(.system(size: 24, weight: .light)).foregroundStyle(Palette.accent)
                         Text(L10n.t("hoje", "today")).font(.system(size: 10)).foregroundStyle(Palette.muted)
                     }
                     Button { timer.reset() } label: { Label(L10n.t("Reiniciar", "Reset"), systemImage: "arrow.counterclockwise").font(.system(size: 10)) }
@@ -323,12 +392,12 @@ struct FocusView: View {
                 .panelCard(cornerRadius: 16)
             }
             HStack(spacing: 9) {
-                Image(systemName: power.keepingAwake ? "cup.and.saucer.fill" : "cup.and.saucer").foregroundStyle(Palette.mint)
+                Image(systemName: power.keepingAwake ? "cup.and.saucer.fill" : "cup.and.saucer").foregroundStyle(Palette.accent)
                 Text(power.error ?? (power.keepingAwake ? L10n.t("Mac acordado enquanto o Nimbo estiver aberto", "Mac stays awake while Nimbo is open") : L10n.t("Manter o Mac acordado", "Keep the Mac awake")))
                     .font(.system(size: 10)).foregroundStyle(Palette.muted).lineLimit(1)
                 Spacer(minLength: 0)
                 Toggle(L10n.t("Manter o Mac acordado", "Keep the Mac awake"), isOn: Binding(get: { power.keepingAwake }, set: { _ in power.toggleAwake() }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(Palette.mint)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(Palette.accent)
             }
             .padding(.horizontal, 12).frame(height: 38)
             .panelCard(cornerRadius: 11)
@@ -344,7 +413,7 @@ struct ShelfView: View {
         VStack(spacing: 10) {
             Button { shelf.chooseFiles() } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "tray.and.arrow.down").font(.system(size: 22, weight: .light)).foregroundStyle(Palette.mint)
+                    Image(systemName: "tray.and.arrow.down").font(.system(size: 22, weight: .light)).foregroundStyle(Palette.accent)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.t("Deixe aqui. Leve depois.", "Drop it here. Take it later.")).font(.system(size: 13, weight: .medium))
                         Text(L10n.t("Arraste arquivos para a notch ou clique para adicionar.", "Drag files onto the notch or click to add.")).font(.system(size: 10)).foregroundStyle(Palette.muted)
@@ -390,7 +459,7 @@ struct ShelfView: View {
                 HStack {
                     Text(L10n.t("\(shelf.files.count)/24 · Arraste para o Finder ou outro app", "\(shelf.files.count)/24 · Drag to Finder or another app")).font(.system(size: 9)).foregroundStyle(Palette.muted)
                     Spacer()
-                    Button(L10n.t("Limpar", "Clear")) { shelf.clear() }.buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(Palette.mint)
+                    Button(L10n.t("Limpar", "Clear")) { shelf.clear() }.buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(Palette.accent)
                 }
             }
             if let message = shelf.message { Text(message).font(.system(size: 10)).foregroundStyle(.orange) }
@@ -406,7 +475,7 @@ struct NotesView: View {
             HStack {
                 Text(L10n.t("Notas rápidas", "Quick notes")).font(.system(size: 12, weight: .medium))
                 Spacer()
-                Label(L10n.t("Salvo neste Mac", "Saved on this Mac"), systemImage: "checkmark.circle").font(.system(size: 9)).foregroundStyle(Palette.mint)
+                Label(L10n.t("Salvo neste Mac", "Saved on this Mac"), systemImage: "checkmark.circle").font(.system(size: 9)).foregroundStyle(Palette.accent)
             }
             ZStack(alignment: .topLeading) {
                 if text.isEmpty {

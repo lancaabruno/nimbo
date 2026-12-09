@@ -61,6 +61,57 @@ final class AppModel {
 
     static let nimbusPadding: (top: CGFloat, bottom: CGFloat, horizontal: CGFloat) = (6, 14, 16)
 
+    // MARK: Conteúdo ao vivo
+
+    /// O que está ao vivo agora, na ordem em que disputa o lugar ao lado da câmera. A tomada
+    /// vem antes do foco porque é um aviso de segundos; as duas são atividades ao vivo.
+    var activities: [NotchActivity] {
+        var candidates: [NotchActivity] = []
+        if power.isAnnouncingPower {
+            candidates.append(NotchActivity(
+                kind: .charging, priority: .liveActivity,
+                symbol: power.onACPower ? "bolt.fill" : "bolt.slash.fill",
+                detail: power.label,
+                accessibilityLabel: power.onACPower
+                    ? L10n.t("Na tomada, \(power.label)", "Plugged in, \(power.label)")
+                    : L10n.t("Na bateria, \(power.label)", "On battery, \(power.label)")))
+        }
+        if focus.isRunning {
+            candidates.append(NotchActivity(
+                kind: .focus, priority: .liveActivity, symbol: "circle.dotted.circle.fill",
+                detail: focus.display,
+                accessibilityLabel: L10n.t("Foco, faltam \(focus.display)", "Focus, \(focus.display) left")))
+        }
+        if let track = music.nowPlaying {
+            candidates.append(NotchActivity(
+                kind: .music, priority: .music, symbol: "music.note",
+                accessibilityLabel: track.artist.isEmpty
+                    ? L10n.t("Tocando \(track.title)", "Playing \(track.title)")
+                    : L10n.t("Tocando \(track.title), de \(track.artist)", "Playing \(track.title) by \(track.artist)")))
+        }
+        if agents.preferences.isEnabled, agents.preferences.mascotInNotch {
+            candidates.append(NotchActivity(
+                kind: .agent, priority: .agents, symbol: "cloud.fill",
+                accessibilityLabel: agents.statusLine))
+        }
+        return candidates
+    }
+
+    /// O conteúdo que fica com o lugar: atividade ao vivo, música e então agentes.
+    var frontActivity: NotchActivity? { NotchActivityResolver.front(of: activities) }
+
+    /// A notch recolhida cresce para caber o conteúdo ao vivo da vez.
+    var collapsedWidth: CGFloat {
+        min(geometry.expandedWidth, geometry.collapsedWidth + (frontActivity?.collapsedExtraWidth ?? 0))
+    }
+
+    /// Chamado quando o conteúdo ao vivo muda de largura: a notch recolhida acompanha com a
+    /// mesma mola da expansão, preservando a velocidade de um movimento em curso.
+    func activityWidthChanged() {
+        guard !isExpanded, abs(presentationWidth - collapsedWidth) > 0.5 else { return }
+        expansionChanged?()
+    }
+
     /// Um pouco mais estreito que o painel, mas com espaço para o mascote ao lado da câmera.
     var nimbusWidth: CGFloat {
         min(geometry.expandedWidth, max(geometry.collapsedWidth + 130, geometry.expandedWidth - 70))
@@ -76,7 +127,7 @@ final class AppModel {
 
     /// Tamanho alvo da notch no estado atual (recolhida, Nimbus ou painel).
     var targetWidth: CGFloat {
-        guard isExpanded else { return geometry.collapsedWidth }
+        guard isExpanded else { return collapsedWidth }
         return isNimbus ? nimbusWidth : geometry.expandedWidth
     }
     var targetHeight: CGFloat {
