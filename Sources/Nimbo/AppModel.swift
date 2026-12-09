@@ -261,5 +261,6 @@ final class AppModel {
         updater.stop()
         mixer.tearDownAllTaps()
         agents.stop()
+        updates.stop()
     }
 }

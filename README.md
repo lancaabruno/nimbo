@@ -90,6 +90,7 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 - O volume por app intercepta só os apps que você alterou, por um *process tap* e um dispositivo agregado privado. Sem a permissão Gravação de Áudio do Sistema, nenhum app é interceptado e os ajustes ficam salvos. Libere em Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e Áudio do Sistema.
 - Os agentes falam com o Nimbo por um servidor HTTP que só escuta em `127.0.0.1:48233`. Em Ajustes → Agentes, Conectar adiciona hooks do Nimbo a `~/.claude/settings.json` ou `~/.codex/hooks.json` (uma cópia fica em `.nimbo-backup`), sem mexer nos hooks de outros apps; Desconectar remove só os do Nimbo. Os hooks chamam `~/Library/Application Support/Nimbo/nimbo-hook.sh`, que envia o evento com `curl`. Com o Nimbo fechado o agente segue normalmente. O Codex precisa de `[features] hooks = true` no `~/.codex/config.toml`.
 - Não há brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
+- A atualização troca o app por um build ad hoc novo; o macOS pode pedir de novo as permissões de Automação e Áudio. Builds locais com mudanças fora da `main` não são substituídos sozinhos.
 - O executável de desenvolvimento não é notarizado. Assinatura Developer ID e distribuição de releases são etapas futuras.
 
 ## Diagnóstico do volume
