@@ -3,26 +3,6 @@ import Carbon
 import Observation
 import NimboCore
 
-enum MusicPlayer: String, CaseIterable, Identifiable, Sendable {
-    case appleMusic = "com.apple.Music"
-    case spotify = "com.spotify.client"
-    var id: String { rawValue }
-    var name: String { self == .appleMusic ? "Apple Music" : "Spotify" }
-}
-
-struct MusicSnapshot: Sendable {
-    let title: String
-    let artist: String
-    let isPlaying: Bool
-    let position: Double
-    let duration: Double
-    var progress: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
-    static func timestamp(_ time: Double) -> String {
-        let seconds = time.isFinite ? max(0, Int(time)) : 0
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
-}
-
 enum PlaybackCommand: String, Sendable { case toggle = "playpause", previous = "previous track", next = "next track" }
 
 /// Apple events stay off the UI thread and are serialized. No private MediaRemote APIs.
@@ -119,13 +99,52 @@ final class MusicService {
     /// Faixa cuja capa já foi buscada: a capa só é pedida de novo quando a faixa muda.
     @ObservationIgnored private var artworkKey: String?
     @ObservationIgnored private var artworkAttempts = 0
+    @ObservationIgnored private var playerTokens: [NSObjectProtocol] = []
 
     init() {
         player = MusicPlayer(rawValue: UserDefaults.standard.string(forKey: "music.player") ?? "") ?? .appleMusic
+        observePlayers()
     }
 
-    /// Só consulta o player com a aba Música aberta: cada consulta é um Apple Event
-    /// que acorda o Music ou o Spotify.
+    /// A faixa tocando agora. Nada em pausa: a notch recolhida só mostra o que está ao vivo.
+    var nowPlaying: MusicSnapshot? {
+        guard let snapshot, snapshot.isPlaying, snapshot.hasTrack else { return nil }
+        return snapshot
+    }
+
+    /// Os players anunciam cada troca de faixa e de estado. Ouvir não custa nada enquanto nada
+    /// toca, dispensa a permissão de Automação para só mostrar a faixa e mantém a notch
+    /// recolhida em dia sem consultar ninguém.
+    private func observePlayers() {
+        let center = DistributedNotificationCenter.default()
+        for candidate in MusicPlayer.allCases {
+            let name = Notification.Name(candidate.notificationName)
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                // A leitura acontece aqui: o dicionário da notificação não cruza para a main actor.
+                let announced = MusicSnapshot.parse(notification: note.userInfo ?? [:], from: candidate)
+                MainActor.assumeIsolated { self?.receive(announced, from: candidate) }
+            }
+            playerTokens.append(token)
+        }
+    }
+
+    /// Faixa recém-anunciada pelo player, direto do `userInfo`: sem Apple Events.
+    private func receive(_ announced: MusicSnapshot?, from source: MusicPlayer) {
+        guard source == player else { return }
+        isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: source.rawValue).isEmpty
+        guard let announced else {
+            snapshot = nil
+            clearArtwork()
+            return
+        }
+        snapshot = announced.keepingPosition(of: snapshot)
+        message = nil
+        // Capa e posição exata só vêm por Apple Events: um por troca de faixa, nunca em laço.
+        Task { [weak self] in await self?.refresh() }
+    }
+
+    /// Só consulta o player com a aba Música aberta, para a posição da faixa e a capa: cada
+    /// consulta é um Apple Event que acorda o Music ou o Spotify. O estado chega por notificação.
     func setVisible(_ visible: Bool) {
         refreshTask?.cancel()
         refreshTask = nil
@@ -182,7 +201,8 @@ final class MusicService {
         let status = await automation.permission(for: selected, request: false)
         guard selected == player, !Task.isCancelled else { return }
         isAuthorized = status == noErr
-        guard isAuthorized else { snapshot = nil; clearArtwork(); return }
+        // Sem permissão o Nimbo ainda mostra a faixa que o próprio player anunciou; só não lê a capa.
+        guard isAuthorized else { clearArtwork(); return }
         do {
             let result = try await automation.snapshot(for: selected)
             guard selected == player, !Task.isCancelled else { return }
@@ -231,5 +251,10 @@ final class MusicService {
         }
     }
 
-    func stop() { refreshTask?.cancel() }
+    func stop() {
+        refreshTask?.cancel()
+        let center = DistributedNotificationCenter.default()
+        playerTokens.forEach(center.removeObserver)
+        playerTokens.removeAll()
+    }
 }

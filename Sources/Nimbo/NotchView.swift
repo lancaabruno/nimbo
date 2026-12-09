@@ -35,7 +35,10 @@ struct NotchView: View {
         switch model.tab {
         case .focus: return compact ? 176 : 208
         case .weather: return compact ? 184 : 208
-        case .music: return model.music.message == nil ? 184 : 224
+        // Com a faixa anunciada mas sem permissão, a aba ganha o botão de conectar sob os controles.
+        case .music:
+            let connect = model.music.isRunning && !model.music.isAuthorized && model.music.snapshot != nil
+            return (model.music.message == nil ? 184 : 224) + (connect ? 34 : 0)
         case .volume: return 176
         case .agents: return model.agents.preferredHeight
         case .files: return 190
@@ -102,6 +105,8 @@ struct NotchView: View {
         .onChange(of: model.isDropTargeted) { _, targeted in
             if targeted { model.tab = .files; model.expand() }
         }
+        // O conteúdo ao vivo entra e sai: a notch recolhida acompanha a largura com a mesma mola.
+        .onChange(of: model.collapsedWidth) { _, _ in model.activityWidthChanged() }
         .onExitCommand { model.collapse(force: true) }
         // A janela muda de tamanho antes de o SwiftUI aplicar o novo tamanho; centralizado, o conteúdo
         // antigo descia e deixava uma faixa vazia no topo durante a animação. Preso ao topo, não desce.
@@ -133,7 +138,8 @@ struct NotchView: View {
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
-                headerIcon
+                activityGlyph
+                mascotBesideActivity
                 Text(model.isNimbus ? "nimbus" : "nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .frame(width: (model.isNimbus ? 54 : 44) * model.revealProgress, alignment: .leading)
@@ -142,6 +148,7 @@ struct NotchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: model.geometry.cameraWidth)
             HStack(spacing: 6) {
+                activityDetail
                 Text(model.power.label).font(.system(size: 11, weight: .medium)).monospacedDigit()
                     .frame(width: 30 * model.revealProgress, alignment: .trailing)
                     .opacity(model.revealProgress).clipped()
@@ -164,9 +171,71 @@ struct NotchView: View {
         .onTapGesture { tapHeader() }
         .help(model.isNimbus ? L10n.t("Abrir o painel completo", "Open the full panel") : "")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.t("Nimbo, bateria \(model.power.label)", "Nimbo, battery \(model.power.label)"))
+        .accessibilityLabel(headerLabel)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { tapHeader() }
+    }
+
+    /// O cabeçalho é um só elemento para o VoiceOver: Nimbo, o conteúdo ao vivo e a bateria.
+    private var headerLabel: String {
+        let activity = model.frontActivity
+        let live = activity?.kind == .agent ? nil : activity?.accessibilityLabel
+        let battery = L10n.t("bateria \(model.power.label)", "battery \(model.power.label)")
+        return ["Nimbo", live, battery].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// Com o painel aberto há espaço para os dois: o conteúdo ao vivo e o mascote, que aparece
+    /// junto com a revelação. Recolhida, a notch mostra só quem está na frente.
+    @ViewBuilder private var mascotBesideActivity: some View {
+        // Fora da hierarquia enquanto recolhida: um filho de largura zero ainda gastaria o
+        // espaçamento da pilha, e a borda recolhida não tem esse espaço de sobra.
+        if let activity = model.frontActivity, activity.kind != .agent, model.revealProgress > 0.01,
+           model.agents.preferences.isEnabled, model.agents.preferences.mascotInNotch {
+            headerIcon
+                .frame(width: 22 * model.revealProgress)
+                .opacity(model.revealProgress).clipped()
+        }
+    }
+
+    /// À esquerda da câmera: a capa, o ícone da atividade ou o mascote, nessa ordem de prioridade.
+    @ViewBuilder private var activityGlyph: some View {
+        if let activity = model.frontActivity, activity.kind != .agent {
+            if activity.kind == .music, let artwork = model.music.artwork {
+                Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: activity.symbol).font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Palette.mint).frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            headerIcon
+        }
+    }
+
+    /// À direita da câmera, antes da bateria: o tempo que falta, a carga ou a onda da música.
+    @ViewBuilder private var activityDetail: some View {
+        if let activity = model.frontActivity {
+            if activity.kind == .music {
+                musicWave
+            } else if let detail = activity.detail {
+                Text(detail).font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(Palette.mint).fixedSize().accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// A onda só informa o estado real: pulsa tocando e para em pausa. Parada também quando
+    /// ninguém pode ver (tela cheia, tela apagada) ou com Reduzir Movimento.
+    private var musicWave: some View {
+        let playing = model.music.nowPlaying != nil && !reduceMotion
+            && model.visibility > 0.01 && !model.displaysAsleep
+        return Image(systemName: "waveform").font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Palette.mint)
+            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: playing)
+            .accessibilityHidden(true)
     }
 
     /// No Nimbus o topo abre o painel completo; nos outros estados, abre ou fecha.

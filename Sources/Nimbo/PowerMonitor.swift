@@ -11,8 +11,15 @@ final class PowerMonitor {
     private(set) var onACPower = false
     private(set) var keepingAwake = false
     private(set) var error: String?
+    /// Acabou de entrar ou sair da tomada: a notch mostra a carga por alguns segundos.
+    private(set) var isAnnouncingPower = false
     @ObservationIgnored private var source: CFRunLoopSource?
     @ObservationIgnored private var assertion = IOPMAssertionID(0)
+    @ObservationIgnored private var announceTask: Task<Void, Never>?
+    /// Nada a anunciar na primeira leitura: estar na tomada ao abrir o app não é novidade.
+    @ObservationIgnored private var hasReadPower = false
+
+    static let announceDuration: Double = 4
 
     init() {
         refresh()
@@ -42,6 +49,8 @@ final class PowerMonitor {
     var label: String { percentage.map { "\($0)%" } ?? L10n.t("Tomada", "Plugged in") }
 
     func refresh() {
+        let wasOnACPower = onACPower
+        defer { hasReadPower = true }
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef]
         else { percentage = nil; return }
@@ -53,11 +62,25 @@ final class PowerMonitor {
             percentage = min(100, max(0, current * 100 / maximum))
             isCharging = values[kIOPSIsChargingKey] as? Bool ?? false
             onACPower = values[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
+            announcePowerChange(from: wasOnACPower)
             return
         }
         percentage = nil
         isCharging = false
         onACPower = true
+        announcePowerChange(from: wasOnACPower)
+    }
+
+    /// Entrou ou saiu da tomada: avisa na notch e some sozinho, para a música voltar ao lugar.
+    private func announcePowerChange(from wasOnACPower: Bool) {
+        guard hasReadPower, wasOnACPower != onACPower else { return }
+        isAnnouncingPower = true
+        announceTask?.cancel()
+        announceTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.announceDuration))
+            guard !Task.isCancelled else { return }
+            self?.isAnnouncingPower = false
+        }
     }
 
     func toggleAwake() {
@@ -82,6 +105,9 @@ final class PowerMonitor {
     }
 
     func stop() {
+        announceTask?.cancel()
+        announceTask = nil
+        isAnnouncingPower = false
         releaseAssertion()
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         source = nil
