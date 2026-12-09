@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Cores do painel, compartilhadas pelo app e pelo mixer.
 public enum Palette {
-    public static let mint = Color(red: 0.65, green: 0.94, blue: 0.77)
+    /// Cor de destaque do tema escolhido (menta por padrão).
+    public static var accent: Color { ThemeStore.shared.accent.color }
     public static let card = Color(white: 0.065)
     public static let muted = Color(white: 0.65)
     public static let line = Color(white: 0.14)
