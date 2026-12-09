@@ -29,7 +29,7 @@ O app é uma ferramenta de consulta e ação rápida no topo da tela. O acabamen
 
 ## Integrações
 
-- Clima de Campinas/SP pelo Open-Meteo, com cache local, atualização a cada 20 minutos e crédito visível.
+- Clima da cidade escolhida nos Ajustes (Campinas/SP por padrão) pelo Open-Meteo, com cache local, atualização a cada 20 minutos e crédito visível.
 - Música via Apple Events públicos de Apple Music e Spotify. Pedir acesso somente ao conectar; não abrir players nem iniciar reprodução em segundo plano.
 - Volume por app via Core Audio Process Taps. Interceptar só apps alterados; em 100% o app toca direto. Pedir a permissão Gravação de Áudio do Sistema ao primeiro ajuste ou pelo aviso da aba. Medidor de pico só com a aba visível. Nunca interceptar apps com o microfone aberto.
 - Agentes pelos hooks oficiais do Claude Code e do Codex, num servidor só em 127.0.0.1. Alterar as configurações dos agentes apenas quando o usuário clicar em Conectar, com cópia de segurança e sem tocar em hooks de terceiros. Pedidos de permissão sem resposta voltam ao terminal antes do tempo limite do hook.

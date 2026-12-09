@@ -416,11 +416,59 @@ private struct MusicSettingsView: View {
 
 private struct WeatherSettingsView: View {
     var weather: WeatherService
+    @State private var query = ""
+    @State private var results: [WeatherLocation] = []
+    @State private var searching = false
+    @State private var searchError: String?
+
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Form {
             Section(L10n.t("Local", "Location")) {
-                LabeledContent(L10n.t("Cidade", "City"), value: "\(WeatherService.city), \(WeatherService.region)")
+                LabeledContent(L10n.t("Cidade", "City")) {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(weather.location.name)
+                        if !weather.location.detail.isEmpty {
+                            Text(weather.location.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                TextField(L10n.t("Buscar cidade", "Search for a city"), text: $query,
+                          prompt: Text(L10n.t("Nome da cidade", "City name")))
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { if let first = results.first { choose(first) } }
+                if searching {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(L10n.t("Buscando…", "Searching…")).foregroundStyle(.secondary)
+                    }
+                } else if let searchError {
+                    Text(searchError).font(.caption).foregroundStyle(.orange)
+                } else if trimmedQuery.count >= 2 && results.isEmpty {
+                    Text(L10n.t("Nenhuma cidade encontrada.", "No cities found.")).font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(results) { result in
+                    Button { choose(result) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(result.name)
+                                if !result.detail.isEmpty {
+                                    Text(result.detail).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if result.id == weather.location.id {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .task(id: trimmedQuery) { await search(trimmedQuery) }
+            Section(L10n.t("Previsão", "Forecast")) {
                 LabeledContent(L10n.t("Atualização", "Updates"), value: L10n.t("A cada 20 minutos", "Every 20 minutes"))
                 if let updated = weather.updatedAt {
                     LabeledContent(L10n.t("Última atualização", "Last updated")) { Text(updated, style: .relative) }
@@ -430,11 +478,36 @@ private struct WeatherSettingsView: View {
                 if let error = weather.error { Text(error).font(.caption).foregroundStyle(.orange) }
             }
             Section {
-                Text(L10n.t("Dados do Open-Meteo (CC BY 4.0), com coordenadas fixas. O Nimbo não pede a sua localização.", "Data from Open-Meteo (CC BY 4.0) with fixed coordinates. Nimbo doesn't ask for your location."))
+                Text(L10n.t("Dados do Open-Meteo (CC BY 4.0). A busca envia só o nome digitado; o Nimbo não pede a sua localização.", "Data from Open-Meteo (CC BY 4.0). Search sends only the name you type; Nimbo doesn't ask for your location."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func choose(_ location: WeatherLocation) {
+        weather.setLocation(location)
+        query = ""
+        results = []
+    }
+
+    /// Espera a pessoa parar de digitar; a `.task(id:)` cancela a busca anterior a cada letra.
+    private func search(_ text: String) async {
+        searchError = nil
+        guard text.count >= 2 else { results = []; searching = false; return }
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        searching = true
+        defer { if !Task.isCancelled { searching = false } }
+        do {
+            let found = try await weather.searchLocations(text)
+            guard !Task.isCancelled else { return }
+            results = found
+        } catch {
+            guard !Task.isCancelled else { return }
+            results = []
+            searchError = L10n.t("Não foi possível buscar agora. Verifique a conexão.", "Couldn't search right now. Check your connection.")
+        }
     }
 }
 
