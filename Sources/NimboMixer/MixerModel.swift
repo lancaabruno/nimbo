@@ -278,6 +278,16 @@ public final class MixerModel: ObservableObject {
         }
     }
 
+    /// Para a tela de boas-vindas: Gravação de Áudio do Sistema liberada.
+    public var hasAudioPermission: Bool { permission == .authorized }
+
+    /// Mostra o pedido do sistema na primeira vez; recusado antes, abre os Ajustes do Sistema.
+    public func requestAudioPermission() {
+        if permission == .denied { openPermissionSettings() } else { requestPermission() }
+    }
+
+    public func refreshAudioPermission() { refreshPermission() }
+
     func openPermissionSettings() {
         env.permission.openSystemSettings()
     }

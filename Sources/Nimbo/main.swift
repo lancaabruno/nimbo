@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var updateItem: NSMenuItem!
     private var quitItem: NSMenuItem!
     private var settings: SettingsWindowController!
+    private var onboarding: OnboardingWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // One panel and one IOKit listener per process, even if opened from Finder twice.
@@ -26,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller = PanelController(model: model)
         settings = SettingsWindowController(model: model)
         model.openSettings = { [weak self] section in self?.settings.show(section) }
+        onboarding = OnboardingWindowController(model: model)
+        model.openWelcome = { [weak self] in self?.onboarding.show() }
         installApplicationMenu()
         installMenu()
         model.preferences.onLanguageChange = { [weak self] in
@@ -41,11 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspace.addObserver(self, selector: #selector(hide), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         workspace.addObserver(self, selector: #selector(didWake), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
         controller.show()
-        // Introduce the app once; subsequent launches keep the notch compact.
-        if !UserDefaults.standard.bool(forKey: "onboarding.seen") {
-            model.expand()
-            UserDefaults.standard.set(true, forKey: "onboarding.seen")
-        }
+        // Boas-vindas uma vez (também para quem já usava): o produto e as permissões num lugar só.
+        if !OnboardingWindowController.isDone { onboarding.show() }
     }
 
     /// A raw AppKit accessory app still needs the responder-chain menu commands.
