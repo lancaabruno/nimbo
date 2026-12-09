@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var quietItem: NSMenuItem!
     private var openItem: NSMenuItem!
     private var settingsItem: NSMenuItem!
+    private var updateItem: NSMenuItem!
     private var quitItem: NSMenuItem!
     private var settings: SettingsWindowController!
 
@@ -88,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quietItem)
         settingsItem = item("", action: #selector(openSettings), key: ",")
         menu.addItem(settingsItem)
+        updateItem = item("", action: #selector(checkForUpdates))
+        menu.addItem(updateItem)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let info = NSMenuItem(title: "Nimbo · \(version)", action: nil, keyEquivalent: "")
         info.isEnabled = false
@@ -103,6 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pinItem.title = L10n.t("Manter painel aberto", "Keep panel open")
         quietItem.title = L10n.t("Não perturbe", "Do Not Disturb")
         settingsItem.title = L10n.t("Ajustes…", "Settings…")
+        if let offer = model.updater.offer {
+            updateItem.title = L10n.t("Atualizar para \(offer.version)…", "Update to \(offer.version)…")
+        } else {
+            updateItem.title = L10n.t("Procurar atualizações…", "Check for Updates…")
+        }
         quitItem.title = L10n.t("Sair do Nimbo", "Quit Nimbo")
     }
 
@@ -120,6 +128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func open() { controller.open() }
     @objc private func togglePin() { model.togglePin() }
     @objc private func openSettings() { settings.show(.general) }
+    @objc private func checkForUpdates() {
+        settings.show(.updates)
+        if model.updater.offer == nil { Task { await model.updater.check() } }
+    }
     @objc private func toggleQuiet() { model.agents.setDoNotDisturb(!model.agents.preferences.doNotDisturb) }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func screensChanged() {

@@ -42,6 +42,7 @@ final class AppModel {
     let appearance = AppearanceSettings()
     let preferences = NimboPreferences()
     let agents = AgentMonitor()
+    let updater = Updater()
     var tab: NotchTab = .focus
     var isExpanded = false
     private(set) var isFullscreen = false
@@ -257,6 +258,7 @@ final class AppModel {
         power.stop()
         weather.stop()
         music.stop()
+        updater.stop()
         mixer.tearDownAllTaps()
         agents.stop()
     }
