@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var openItem: NSMenuItem!
     private var settingsItem: NSMenuItem!
     private var quitItem: NSMenuItem!
+    private var updateItem: NSMenuItem!
     private var settings: SettingsWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller = PanelController(model: model)
         settings = SettingsWindowController(model: model)
         model.openSettings = { [weak self] section in self?.settings.show(section) }
+        model.updates.openSettings = { [weak self] in self?.settings.show(.about) }
         installApplicationMenu()
         installMenu()
         model.preferences.onLanguageChange = { [weak self] in
@@ -88,6 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quietItem)
         settingsItem = item("", action: #selector(openSettings), key: ",")
         menu.addItem(settingsItem)
+        updateItem = item("", action: #selector(updateNimbo))
+        menu.addItem(updateItem)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let info = NSMenuItem(title: "Nimbo · \(version)", action: nil, keyEquivalent: "")
         info.isEnabled = false
@@ -104,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quietItem.title = L10n.t("Não perturbe", "Do Not Disturb")
         settingsItem.title = L10n.t("Ajustes…", "Settings…")
         quitItem.title = L10n.t("Sair do Nimbo", "Quit Nimbo")
+        updateItem.title = model.updates.hasUpdate ? L10n.t("Atualizar o Nimbo…", "Update Nimbo…")
+                                                   : L10n.t("Procurar atualizações…", "Check for Updates…")
     }
 
     private func item(_ title: String, action: Selector, key: String = "") -> NSMenuItem {
@@ -122,6 +128,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { settings.show(.general) }
     @objc private func toggleQuiet() { model.agents.setDoNotDisturb(!model.agents.preferences.doNotDisturb) }
     @objc private func quit() { NSApp.terminate(nil) }
+    /// Com atualização pronta, instala; senão procura e mostra o resultado em Ajustes → Sobre.
+    @objc private func updateNimbo() {
+        if model.updates.hasUpdate {
+            model.updates.installAvailable()
+        } else {
+            settings.show(.about)
+            Task { await model.updates.check() }
+        }
+    }
     @objc private func screensChanged() {
         model.preferences.refreshDisplays()
         controller.moveToChosenDisplay()
@@ -149,6 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 // `--list` / `--diagnose <bundle ID>`: diagnóstico do mixer, sem abrir o painel.
 MixerCommandLine.runIfRequested()
+// `--check-update` / `--install-update`: atualização pela main, sem abrir o painel.
+UpdateCommandLine.runIfRequested()
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
