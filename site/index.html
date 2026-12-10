@@ -433,7 +433,37 @@
   }
   .btn-ghost:hover { background: rgba(var(--mint-rgb), 0.16); }
   .btn-ghost svg { width: 18px; height: 18px; }
-  .final + .contact { padding-top: 0; }
+  /* Apoio: Ko-fi para qualquer país, Pix para quem está no Brasil. */
+  .support-link {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font: 600 13px var(--sans);
+    color: var(--muted); padding: 5px 10px; border-radius: 999px; transition: color 0.2s, background 0.2s;
+  }
+  .support-link:hover { color: var(--mint); background: rgba(var(--mint-rgb), 0.08); }
+  .support-link svg { width: 15px; height: 15px; }
+  .support-card {
+    display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px 40px; align-items: center; padding: 32px;
+    border-radius: 26px; border: 1px solid rgba(var(--mint-rgb), 0.18);
+    background: linear-gradient(135deg, rgba(var(--mint-rgb), 0.09), rgba(var(--mint-rgb), 0.02));
+  }
+  .support { scroll-margin-top: 70px; }
+  .support-card h3 { font-size: 24px; line-height: 1.2; margin-top: 8px; text-wrap: balance; }
+  .support-card .lead { color: var(--muted); margin: 10px 0 20px; }
+  .fine { font-size: 13px; color: var(--faint); margin-top: 10px; }
+  .pix { display: flex; gap: 20px; align-items: center; padding: 18px; border-radius: 20px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); }
+  .pix img { width: 148px; height: 148px; border-radius: 12px; flex: none; }
+  .pix-text { min-width: 0; }
+  .pix b { font-size: 16px; }
+  .pix p { color: var(--muted); font-size: 14px; margin: 6px 0 14px; }
+  button.btn-ghost { cursor: pointer; }
+  .btn-ghost.small { font-size: 14px; padding: 9px 16px; }
+  .btn-ghost.small svg { width: 16px; height: 16px; }
+  .copied { display: block; font-size: 13px; color: var(--mint); min-height: 1.4em; margin-top: 8px; }
+  .pix-code {
+    width: 100%; margin-top: 4px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: #000; color: var(--text); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .final + .support { padding-top: 0; }
+  .support + .contact { padding-top: 14px; }
 
   .faq { display: grid; gap: 10px; max-width: 760px; }
   details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 0 20px; }
@@ -457,6 +487,7 @@
 
   @media (max-width: 960px) {
     .features { grid-template-columns: repeat(2, 1fr); }
+    .support-card { grid-template-columns: 1fr; padding: 24px; }
     .blocked { grid-template-columns: 1fr; padding: 24px; }
     .agents { grid-template-columns: 1fr; }
   }
@@ -469,6 +500,8 @@
   }
   @media (max-width: 520px) {
     .features { grid-template-columns: 1fr; }
+    .pix { flex-direction: column; align-items: flex-start; }
+    .support-link .label { display: none; }
     .lang button { padding: 5px 8px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -497,6 +530,10 @@
       Nimbo
     </a>
     <div class="top-actions">
+      <a class="support-link" href="#apoiar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+        <span class="label"><span lang="pt">Apoiar</span><span lang="en">Support</span></span>
+      </a>
       <div class="lang" role="group" aria-label="Idioma / Language">
         <button type="button" data-set-lang="pt" aria-pressed="false">PT</button>
         <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
@@ -821,6 +858,33 @@
       <p class="meta js-meta" data-pending><span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version"></span><span class="dot">·</span><span class="js-size"></span></p>
     </div>
   </section>
+  <section class="wrap support" id="apoiar">
+    <div class="support-card">
+      <div>
+        <p class="eyebrow"><span lang="pt">Apoie o Nimbo</span><span lang="en">Support Nimbo</span></p>
+        <h3><span lang="pt">O Nimbo é gratuito. Se ele faz parte do seu dia, considere apoiar.</span><span lang="en">Nimbo is free. If it's part of your day, consider supporting it.</span></h3>
+        <p class="lead"><span lang="pt">Qualquer valor ajuda a continuar melhorando o app. Sem assinatura e sem cadastro.</span><span lang="en">Any amount helps keep the app improving. No subscription, no sign-up.</span></p>
+        <a class="btn-ghost" href="https://ko-fi.com/nimbonotch" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5V5M12 3.5V5"/></svg>
+          <span lang="pt">Apoiar no Ko-fi</span><span lang="en">Support on Ko-fi</span>
+        </a>
+        <p class="fine"><span lang="pt">Pagamento pelo PayPal.</span><span lang="en">Paid through PayPal.</span></p>
+      </div>
+      <div class="pix">
+        <img src="assets/pix-qr.svg" width="148" height="148" alt="QR Code Pix">
+        <div class="pix-text">
+          <b><span lang="pt">Pix, sem taxas</span><span lang="en">In Brazil? Use Pix</span></b>
+          <p><span lang="pt">Aponte a câmera do app do seu banco para o QR Code, ou copie o código e cole na área Pix.</span><span lang="en">Scan the QR code with your bank app, or copy the code and paste it in the Pix area.</span></p>
+          <button type="button" class="btn-ghost small js-copy-pix" data-code="00020126580014br.gov.bcb.pix013623905e27-1434-44b4-85ac-0dee44ee0d6e5204000053039865802BR5905NIMBO6009SAO PAULO62070503***630487C4">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+            <span lang="pt">Copiar código Pix</span><span lang="en">Copy Pix code</span>
+          </button>
+          <input class="pix-code js-pix-code" type="text" readonly hidden aria-label="Pix">
+          <span class="copied js-copied" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+    </div>
+  </section>
   <section class="wrap contact" id="contato">
     <div class="contact-card">
       <div>
@@ -1048,6 +1112,31 @@
       demoTimer = setTimeout(function () { setOpen(false); }, 1100);
     });
   });
+
+  // Pix: copia o código "copia e cola"; se o navegador não deixar, mostra o código selecionado.
+  var copyPix = document.querySelector(".js-copy-pix");
+  var copyTimer = null;
+  if (copyPix) {
+    copyPix.addEventListener("click", function () {
+      var code = copyPix.dataset.code;
+      var status = document.querySelector(".js-copied");
+      function copied() {
+        status.textContent = lang() === "pt" ? "Código copiado. Cole na área Pix do seu banco." : "Code copied. Paste it in your bank's Pix area.";
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(function () { status.textContent = ""; }, 4000);
+      }
+      function manual() {
+        var field = document.querySelector(".js-pix-code");
+        field.value = code;
+        field.hidden = false;
+        field.focus();
+        field.select();
+        status.textContent = lang() === "pt" ? "Copie o código selecionado (⌘C)." : "Copy the selected code (⌘C).";
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(copied, manual);
+      else manual();
+    });
+  }
 
   setLang(lang());
   loadRelease();
