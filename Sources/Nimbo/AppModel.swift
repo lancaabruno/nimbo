@@ -47,6 +47,11 @@ final class AppModel {
     let updater = Updater()
     let indicators = SystemIndicators()
     var tab: NotchTab = .focus
+    /// Como a próxima troca de aba anima (ver `select(_:zoomFrom:anchor:)`).
+    var tabTransition: TabTransition = .none
+    /// Onde cada widget do Resumo está, para a aba crescer a partir dele e voltar para ele.
+    @ObservationIgnored var overviewWidgetFrames: [NotchTab: CGRect] = [:]
+    @ObservationIgnored var overviewSize: CGSize = .zero
     /// Reabre a tela de boas-vindas (Ajustes → Sobre).
     @ObservationIgnored var openWelcome: (() -> Void)?
     var isExpanded = false
@@ -115,9 +120,25 @@ final class AppModel {
     /// A notch recolhida cresce para caber o conteúdo ao vivo da vez, ou o item escolhido em
     /// Ajustes quando nada está ao vivo.
     var collapsedWidth: CGFloat {
+        // A ilha mede o que está mostrando e cresce (ou encolhe) na medida certa.
+        if appearance.notchStyle == .island {
+            return geometry.islandWidth(leading: islandContent.leading, trailing: islandContent.trailing)
+        }
         let symbols = CGFloat(statusSymbols(collapsed: true).count) * Self.statusSymbolWidth * 2
         let content = isLive ? (frontActivity?.collapsedExtraWidth ?? 0) : CollapsedDisplay.extraWidth(for: collapsedRotation)
         return min(geometry.expandedWidth, geometry.collapsedWidth + content + symbols)
+    }
+
+    /// Largura real do conteúdo de cada lado da câmera na ilha recolhida, medida pela view.
+    private(set) var islandContent: (leading: CGFloat, trailing: CGFloat) = (22, 22)
+
+    /// Só o visual recolhido conta: aberto, o lado direito mostra outra coisa (a bateria).
+    func setIslandContent(leading: CGFloat? = nil, trailing: CGFloat? = nil) {
+        guard revealProgress < 0.5 else { return }
+        let next = (leading: (leading ?? islandContent.leading).rounded(.up),
+                    trailing: (trailing ?? islandContent.trailing).rounded(.up))
+        guard abs(next.leading - islandContent.leading) > 0.5 || abs(next.trailing - islandContent.trailing) > 0.5 else { return }
+        islandContent = next
     }
 
     // MARK: Notch recolhida sem nada ao vivo

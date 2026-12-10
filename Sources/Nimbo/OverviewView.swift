@@ -21,6 +21,7 @@ struct OverviewView: View {
                 notes
             }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { model.overviewSize = $0 }
         .onAppear { model.music.setVisible(true) }
         .onDisappear { model.music.setVisible(false) }
     }
@@ -153,7 +154,13 @@ struct OverviewView: View {
 
     /// Um widget que abre a aba completa ao clicar.
     private func widget<Content: View>(_ tab: NotchTab, @ViewBuilder content: () -> Content) -> some View {
-        Button { model.tab = tab } label: {
+        Button {
+            // Abre a aba crescendo a partir do próprio widget.
+            let frame = model.overviewWidgetFrames[tab]
+            let size = model.overviewSize
+            let anchor = frame.map { UnitPoint(x: $0.midX / max(1, size.width), y: $0.midY / max(1, size.height)) } ?? .center
+            model.select(tab, zoomFrom: frame, anchor: anchor)
+        } label: {
             VStack(alignment: .leading, spacing: 4) {
                 header(tab)
                 content()
@@ -164,6 +171,9 @@ struct OverviewView: View {
         }
         .buttonStyle(WidgetButtonStyle())
         .panelCard(cornerRadius: 16)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(tabPageSpace)) } action: {
+            model.overviewWidgetFrames[tab] = $0
+        }
         .help(L10n.t("Abrir \(tab.title)", "Open \(tab.title)"))
     }
 

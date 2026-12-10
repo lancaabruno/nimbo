@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import NimboCore
 
-/// O mascote do Nimbo (a nuvem, o Bittie de 8 bits ou o Blake) que reage aos agentes.
+/// O mascote do Nimbo (a nuvem, o Bittie de 8 bits, o Blake, o Zen ou o orbe Echo) que reage aos agentes.
 /// Desenho e animações originais, feitos em código, sem imagens externas.
 struct MascotView: View {
     var mood: MascotMood
@@ -16,13 +16,17 @@ struct MascotView: View {
     var pet: MascotCharacter = ThemeStore.shared.pet
     var accent: AccentTheme = ThemeStore.shared.accent
 
+    /// Echo: trocas de humor recentes (para misturar uma na outra) e a última cutucada.
+    @State private var echoChanges: [(mood: MascotMood, at: Double)] = []
+    @State private var echoPokedAt: Double?
+
     var body: some View {
         Group {
             if !animated {
                 frame(t: 0)
             } else if frameRate >= 30 {
                 TimelineView(.animation(minimumInterval: 1.0 / frameRate)) { frame(t: $0.date.timeIntervalSinceReferenceDate) }
-            } else if mood == .idle {
+            } else if mood == .idle, pet != .echo {
                 // Em repouso só a piscada muda de forma visível: desenha apenas os quadros dela.
                 TimelineView(BlinkSchedule()) { frame(t: $0.date.timeIntervalSinceReferenceDate) }
             } else {
@@ -33,13 +37,40 @@ struct MascotView: View {
         .frame(width: size, height: size)
         .accessibilityElement()
         .accessibilityLabel(Self.accessibilityLabel(mood))
+        .onChange(of: mood) { old, new in
+            guard pet == .echo else { return }
+            let now = Date.now.timeIntervalSinceReferenceDate
+            var changes = echoChanges.last?.mood == old ? echoChanges : [(old, now - EchoRenderer.blendDuration)]
+            // O que já assentou por completo cobre tudo o que veio antes.
+            if let settled = changes.lastIndex(where: { now - $0.at >= EchoRenderer.blendDuration }) {
+                changes = Array(changes[settled...])
+            }
+            echoChanges = changes + [(new, now)]
+        }
+        .onChange(of: poked) { _, poked in
+            if poked, pet == .echo { echoPokedAt = Date.now.timeIntervalSinceReferenceDate }
+        }
+    }
+
+    /// Mistura de humores do Echo agora. Parado (sem animação), só o humor atual.
+    private func echoMoods(at t: Double) -> [(mood: MascotMood, weight: Double)] {
+        guard animated, echoChanges.last?.mood == mood else { return [(mood, 1)] }
+        return EchoRenderer.weights(echoChanges, now: t)
     }
 
     private func frame(t: Double) -> some View {
         Canvas { canvas, canvasSize in
-            PetRenderer(pet: pet, mood: mood, t: t, poked: poked,
-                        look: tracksPointer && mood == .idle ? Self.pointerLook() : .zero, accent: accent)
-                .draw(in: &canvas, size: canvasSize)
+            let look = tracksPointer && mood == .idle ? Self.pointerLook() : .zero
+            if pet == .echo {
+                // O Echo não salta: mistura o humor que sai com o que entra e amortece a cutucada.
+                EchoRenderer(moods: echoMoods(at: t), t: t,
+                             pokeAge: animated ? echoPokedAt.map { t - $0 } : (poked ? 0.18 : nil),
+                             look: look, accent: accent)
+                    .draw(in: &canvas, size: canvasSize)
+            } else {
+                PetRenderer(pet: pet, mood: mood, t: t, poked: poked, look: look, accent: accent)
+                    .draw(in: &canvas, size: canvasSize)
+            }
         }
         .drawingGroup()
     }
@@ -104,6 +135,7 @@ struct PetRenderer {
         case .bittie: BittieRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
         case .blake: BlakeRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
         case .zen: ZenRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
+        case .echo: EchoRenderer(mood: mood, t: t, poked: poked, look: look, accent: accent).draw(in: &canvas, size: size)
         }
     }
 }
@@ -525,6 +557,14 @@ final class MascotLayerView: NSView {
 
     func update(_ next: State) {
         guard next != state, let layer else { return }
+        // O Echo troca de humor com uma fusão curta em vez de saltar de um ciclo para o outro.
+        if let previous = state, previous.mood != next.mood, next.pet == .echo, next.animated {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.45
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(fade, forKey: "moodFade")
+        }
         state = next
         setAccessibilityLabel(MascotView.accessibilityLabel(next.mood))
         layer.contentsScale = scale
@@ -578,8 +618,10 @@ enum MascotFrames {
 
     /// Duração de um ciclo, escolhida para os movimentos principais fecharem a volta
     /// (o que sobra de diferença na emenda some no tamanho da notch).
-    static func loopDuration(_ mood: MascotMood) -> Double {
-        switch mood {
+    static func loopDuration(_ mood: MascotMood, pet: MascotCharacter) -> Double {
+        // O Echo tem ciclos próprios, em que toda onda fecha a volta.
+        if pet == .echo { return EchoRenderer.period(mood) }
+        return switch mood {
         case .idle: 4.2                      // piscada
         case .sleeping: 2 * .pi / 0.9        // respiração
         case .thinking: 2.5 * .pi            // corpo (1,6) e bolhas (4)
@@ -595,9 +637,11 @@ enum MascotFrames {
     static func loop(_ style: Style, mood: MascotMood, size: CGFloat, scale: CGFloat) -> Loop {
         let key = Key(style: style, mood: mood, size: size, scale: scale)
         if let loop = cache[key] { return loop }
-        let duration = loopDuration(mood)
+        let duration = loopDuration(mood, pet: style.pet)
+        // Aguardando, os outros só piscam; as ondas do Echo continuam se mexendo.
+        let blinkOnly = mood == .idle && style.pet != .echo
         let times: [Double]
-        if mood == .idle {
+        if blinkOnly {
             // Aguardando, a respiração some a 22 pt: só a piscada troca o quadro.
             times = [0, 4.1]
         } else {
@@ -605,7 +649,7 @@ enum MascotFrames {
             times = (0..<max(1, Int((duration * fps).rounded()))).map { Double($0) / fps }
         }
         let frames = times.compactMap { image(style, mood: mood, t: $0, poked: false, size: size, scale: scale) }
-        let starts = mood == .idle ? [0, 4.05 / duration] : times.map { $0 / duration }
+        let starts = blinkOnly ? [0, 4.05 / duration] : times.map { $0 / duration }
         let loop = Loop(frames: frames, keyTimes: starts + [1], duration: duration)
         if cache.count > 24 { cache.removeAll() }
         cache[key] = loop
