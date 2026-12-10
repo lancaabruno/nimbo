@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nimbo · Uma notch mais tranquila para o Mac</title>
+<meta name="description" content="Nimbo transforma a notch do Mac num painel vivo: música, foco, clima, calendário e seus agentes de IA a um gesto do topo da tela. Nativo, leve e local.">
+<meta name="theme-color" content="#050506">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nimbo · Uma notch mais tranquila para o Mac">
+<meta property="og:description" content="Música, foco, clima, calendário e seus agentes de IA a um gesto do topo da tela.">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<script>
+  // Idioma antes de pintar: o salvo, senão o do navegador (português para pt-*, inglês para o resto).
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem("nimbo.lang"); } catch (e) {}
+    var lang = saved === "pt" || saved === "en" ? saved
+      : /^pt\b/i.test(navigator.language || "") ? "pt" : "en";
+    document.documentElement.dataset.lang = lang;
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+  })();
+</script>
+<style>
+  :root {
+    --bg: #050506;
+    --text: #f2f5f3;
+    --muted: rgba(242, 245, 243, 0.64);
+    --faint: rgba(242, 245, 243, 0.42);
+    --line: rgba(255, 255, 255, 0.08);
+    --card: rgba(255, 255, 255, 0.035);
+    /* Menta, o acento padrão do app (0.65 / 0.94 / 0.77). */
+    --mint: #a6f0c4;
+    --mint-rgb: 166, 240, 196;
+    --rounded: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    /* As molas do app (decaimento σ e frequência ω) amostradas em 0,9 s: notch ≈ 3% de overshoot, ilha ≈ 8%. */
+    --spring-notch: linear(0, 0.0701, 0.2258, 0.4074, 0.5799, 0.7256, 0.8384, 0.9193, 0.9729, 1.005, 1.0216, 1.0277, 1.0274, 1.0238, 1.0189, 1.0138, 1.0094, 1.0058, 1.0031, 1.0013, 1.0002, 0.9995, 0.9993, 0.9992, 0.9993, 0.9994, 0.9996, 0.9997, 0.9998, 0.9999, 1);
+    --spring-island: linear(0, 0.0728, 0.2399, 0.4405, 0.6341, 0.7975, 0.9213, 1.0051, 1.0539, 1.0756, 1.0783, 1.0695, 1.0549, 1.039, 1.0243, 1.0124, 1.0037, 0.998, 0.995, 0.9938, 0.994, 0.9949, 0.9961, 0.9973, 0.9984, 0.9993, 0.9999, 1.0003, 1.0004, 1.0005, 1.0004, 1.0002, 1);
+  }
+
+  /* Um idioma por vez: o texto existe nos dois e o outro some. */
+  html[data-lang="pt"] [lang="en"], html[data-lang="en"] [lang="pt"] { display: none !important; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; }
+  h1, h2, h3 { font-family: var(--rounded); margin: 0; letter-spacing: -0.02em; }
+  p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; border-radius: 8px; }
+  .wrap { width: min(1080px, 100% - 40px); margin-inline: auto; }
+  .muted { color: var(--muted); }
+
+  /* Cabeçalho */
+  .top {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: saturate(160%) blur(18px);
+    -webkit-backdrop-filter: saturate(160%) blur(18px);
+    background: rgba(5, 5, 6, 0.72);
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.3s;
+  }
+  .top.scrolled { border-bottom-color: var(--line); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 600 17px var(--rounded); }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
+  .top-actions { display: flex; align-items: center; gap: 12px; }
+  .lang { display: flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); }
+  .lang button {
+    border: 0; background: none; color: var(--muted); font: 600 12px var(--sans);
+    padding: 5px 10px; border-radius: 999px; cursor: pointer; letter-spacing: 0.04em;
+  }
+  .lang button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+  .btn-small {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    font: 600 14px var(--sans); color: #06140c; background: var(--mint);
+    padding: 7px 14px; border-radius: 999px;
+    opacity: 0; transform: translateY(-4px); pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  .top.scrolled .btn-small { opacity: 1; transform: none; pointer-events: auto; }
+  .btn-small svg { width: 15px; height: 15px; }
+
+  /* Abertura */
+  .hero { text-align: center; padding: 64px 0 28px; position: relative; }
+  .hero::before {
+    content: ""; position: absolute; inset: -60px 0 auto; height: 520px; z-index: -1; pointer-events: none;
+    background: radial-gradient(50% 60% at 50% 0%, rgba(var(--mint-rgb), 0.14), transparent 70%);
+  }
+  .app-icon { width: 92px; height: 92px; margin: 0 auto 22px; border-radius: 22px; box-shadow: 0 18px 50px rgba(var(--mint-rgb), 0.18); }
+  .hero h1 { font-size: clamp(38px, 6.6vw, 72px); line-height: 1.04; font-weight: 700; letter-spacing: -0.035em; }
+  .hero h1 em { font-style: normal; color: var(--mint); }
+  .hero .lede { font-size: clamp(17px, 2.1vw, 20px); color: var(--muted); max-width: 640px; margin: 20px auto 0; }
+  .cta { margin-top: 34px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; text-decoration: none;
+    font: 600 18px var(--sans); color: #06140c; background: var(--mint);
+    padding: 16px 30px; border-radius: 999px;
+    box-shadow: 0 10px 34px rgba(var(--mint-rgb), 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 16px 44px rgba(var(--mint-rgb), 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+  .btn:active { transform: translateY(0); }
+  .btn svg { width: 20px; height: 20px; }
+  .meta { font-size: 14px; color: var(--muted); }
+  .meta .dot { opacity: 0.5; margin: 0 6px; }
+  .req { font-size: 13px; color: var(--faint); }
+  .news { font-size: 13px; color: var(--muted); max-width: 560px; }
+  .news b { color: var(--mint); font-weight: 600; }
+  .notice {
+    font-size: 14px; color: var(--text); background: rgba(255, 196, 92, 0.1);
+    border: 1px solid rgba(255, 196, 92, 0.25); padding: 10px 16px; border-radius: 14px; max-width: 460px;
+  }
+  .started {
+    font-size: 14px; color: var(--text); background: rgba(var(--mint-rgb), 0.08);
+    border: 1px solid rgba(var(--mint-rgb), 0.25); padding: 10px 16px; border-radius: 14px;
+  }
+  .started a { color: var(--mint); font-weight: 600; }
+  [hidden] { display: none !important; }
+
+  /* Prévia: o topo de uma tela em escala. --u vale 1 pt de um desenho com 880 pt de largura. */
+  .demo { margin-top: 56px; }
+  .device {
+    container-type: inline-size;
+    width: min(920px, 100%); margin: 0 auto;
+    -webkit-mask-image: linear-gradient(#000 74%, transparent);
+    mask-image: linear-gradient(#000 74%, transparent);
+  }
+  .bezel {
+    --u: calc(100cqw / 900);
+    padding: calc(10 * var(--u)) calc(10 * var(--u)) 0;
+    background: #0b0b0c;
+    border-radius: calc(30 * var(--u)) calc(30 * var(--u)) 0 0;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  }
+  .screen {
+    position: relative; overflow: hidden;
+    height: calc(420 * var(--u));
+    border-radius: calc(20 * var(--u)) calc(20 * var(--u)) 0 0;
+    background:
+      radial-gradient(70% 90% at 12% 110%, rgba(var(--mint-rgb), 0.55), transparent 62%),
+      radial-gradient(60% 80% at 92% 105%, rgba(70, 110, 255, 0.5), transparent 60%),
+      radial-gradient(50% 60% at 60% 30%, rgba(160, 120, 255, 0.18), transparent 70%),
+      linear-gradient(180deg, #0e1916, #0a0e15);
+  }
+  .menubar {
+    position: absolute; inset: 0 0 auto; height: calc(26 * var(--u));
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 calc(16 * var(--u));
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .menubar span { display: flex; gap: calc(12 * var(--u)); align-items: center; }
+  .menubar i { display: block; height: calc(6 * var(--u)); border-radius: 99px; background: rgba(255, 255, 255, 0.38); }
+  .window {
+    position: absolute; border-radius: calc(14 * var(--u));
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.07);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .window.a { left: calc(70 * var(--u)); top: calc(110 * var(--u)); width: calc(300 * var(--u)); height: calc(240 * var(--u)); }
+  .window.b { right: calc(80 * var(--u)); top: calc(160 * var(--u)); width: calc(260 * var(--u)); height: calc(200 * var(--u)); }
+  /* Os três botões e a barra de título, para lerem como janelas. */
+  .window::before {
+    content: ""; position: absolute; left: calc(12 * var(--u)); top: calc(11 * var(--u));
+    width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; background: #ff5f57; opacity: 0.85;
+    box-shadow: calc(13 * var(--u)) 0 0 #febc2e, calc(26 * var(--u)) 0 0 #28c840;
+  }
+  .window::after {
+    content: ""; position: absolute; inset: calc(30 * var(--u)) 0 auto; height: 1px; background: rgba(255, 255, 255, 0.07);
+  }
+
+  .notch {
+    --w: 252; --h: 32; --r: 10; --top: 0;
+    position: absolute; left: 50%; top: calc(var(--top) * var(--u));
+    transform: translateX(-50%);
+    width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u));
+    padding: 0; border: 0; background: none; color: #fff; cursor: pointer;
+    font: inherit; text-align: left;
+    transition-property: width, height, top;
+    transition-duration: 0.7s;
+    transition-timing-function: var(--spring-notch);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .notch:focus-visible { outline-offset: 4px; border-radius: calc(var(--r) * var(--u)); }
+  .notch.is-open { --w: 470; --h: 262; --r: 18; transition-duration: 0.9s; }
+  .notch[data-live="volume"] { --w: 276; }
+  .notch[data-live="agent"] { --w: 238; }
+  .notch.is-open[data-live] { --w: 470; }
+  .notch .body {
+    position: absolute; inset: 0; overflow: hidden; background: #000;
+    border-radius: 0 0 calc(var(--r) * var(--u)) calc(var(--r) * var(--u));
+    transition-property: border-radius, box-shadow; transition-duration: inherit; transition-timing-function: inherit;
+    box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, 0);
+  }
+  .notch.is-open .body { box-shadow: 0 calc(14 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, 0.45); }
+  /* Os ombros côncavos que unem a notch à borda da tela. */
+  .notch::before, .notch::after {
+    content: ""; position: absolute; top: 0; width: calc(10 * var(--u)); height: calc(10 * var(--u));
+    transition: opacity 0.2s;
+  }
+  .notch::before { right: 100%; background: radial-gradient(circle at 0 100%, transparent calc(10 * var(--u) - 0.5px), #000 calc(10 * var(--u))); }
+  .notch::after { left: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(10 * var(--u) - 0.5px), #000 calc(10 * var(--u))); }
+
+  /* Dynamic Island: cápsula flutuando logo abaixo do topo; aberta, os cantos das janelas do macOS. */
+  .screen[data-style="island"] .notch { --top: 6; --h: 30; --r: 15; transition-timing-function: var(--spring-island); }
+  .screen[data-style="island"] .notch.is-open { --h: 262; --r: 20; }
+  .screen[data-style="island"] .notch .body { border-radius: calc(var(--r) * var(--u)); }
+  .screen[data-style="island"] .notch::before, .screen[data-style="island"] .notch::after { opacity: 0; }
+
+  .cam {
+    position: absolute; left: 50%; top: calc(11 * var(--u)); transform: translateX(-50%);
+    width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #1d2433, #07080b 70%);
+    box-shadow: 0 0 0 calc(1.5 * var(--u)) #111;
+  }
+  .live {
+    position: absolute; left: calc(14 * var(--u)); right: calc(14 * var(--u)); top: 0; height: calc(32 * var(--u));
+    display: flex; align-items: center; justify-content: space-between;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .screen[data-style="island"] .live { height: calc(30 * var(--u)); }
+  .notch:not(.is-open)[data-live="music"] .live.music,
+  .notch:not(.is-open)[data-live="volume"] .live.volume,
+  .notch:not(.is-open)[data-live="agent"] .live.agent { opacity: 1; transition-delay: 0.15s; }
+  .art {
+    width: calc(20 * var(--u)); height: calc(20 * var(--u)); border-radius: calc(5 * var(--u));
+    background: linear-gradient(135deg, #ff8a5c, #ff4f8b 55%, #7a5cff);
+  }
+  .wave { display: flex; align-items: center; gap: calc(2.5 * var(--u)); height: calc(16 * var(--u)); }
+  .wave i { width: calc(3 * var(--u)); height: 100%; border-radius: 9px; background: var(--mint); transform-origin: center; animation: wave 1.1s ease-in-out infinite; }
+  .wave i:nth-child(2) { animation-delay: -0.3s; }
+  .wave i:nth-child(3) { animation-delay: -0.6s; }
+  .wave i:nth-child(4) { animation-delay: -0.85s; }
+  @keyframes wave { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+  .live svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); color: #fff; }
+  .level { width: calc(52 * var(--u)); height: calc(5 * var(--u)); border-radius: 9px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+  .level i { display: block; width: 62%; height: 100%; background: var(--mint); border-radius: inherit; }
+  .live .pet { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  .live .count { font: 700 calc(13 * var(--u)) var(--rounded); color: var(--mint); font-variant-numeric: tabular-nums; }
+
+  /* Painel aberto: tamanho fixo e recortado pela silhueta, para nada se espremer durante a mola. */
+  .panel {
+    position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    width: calc(470 * var(--u)); height: calc(262 * var(--u));
+    padding: calc(34 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u));
+    display: flex; flex-direction: column; gap: calc(9 * var(--u));
+    opacity: 0; transition: opacity 0.2s;
+    font-size: calc(11 * var(--u)); line-height: 1.25;
+  }
+  .notch.is-open .panel { opacity: 1; transition: opacity 0.45s 0.14s; }
+  .tabs { display: flex; justify-content: center; gap: calc(4 * var(--u)); }
+  .tabs span {
+    padding: calc(4 * var(--u)) calc(10 * var(--u)); border-radius: 99px;
+    color: rgba(255, 255, 255, 0.6); font-weight: 600;
+  }
+  .tabs span.on { background: rgba(var(--mint-rgb), 0.16); color: var(--mint); }
+  .grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: calc(8 * var(--u)); min-height: 0; }
+  .w {
+    background: rgba(255, 255, 255, 0.075); border-radius: calc(12 * var(--u));
+    padding: calc(10 * var(--u)); display: flex; align-items: center; gap: calc(10 * var(--u)); min-width: 0;
+  }
+  .w .t { display: flex; flex-direction: column; gap: calc(2 * var(--u)); min-width: 0; }
+  .w b { font-weight: 600; font-size: calc(12 * var(--u)); white-space: nowrap; }
+  .w small { color: rgba(255, 255, 255, 0.6); font-size: calc(10.5 * var(--u)); white-space: nowrap; }
+  .w .big { font: 700 calc(28 * var(--u)) / 1 var(--rounded); font-variant-numeric: tabular-nums; }
+  .w .art { width: calc(40 * var(--u)); height: calc(40 * var(--u)); border-radius: calc(9 * var(--u)); flex: none; }
+  .w .pet { width: calc(46 * var(--u)); height: calc(46 * var(--u)); flex: none; border-radius: calc(10 * var(--u)); }
+  .w svg { flex: none; color: var(--mint); }
+  .bar { height: calc(3 * var(--u)); border-radius: 9px; background: rgba(255, 255, 255, 0.15); margin-top: calc(5 * var(--u)); width: calc(110 * var(--u)); }
+  .bar i { display: block; width: 38%; height: 100%; background: #fff; border-radius: inherit; }
+
+  .demo-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 22px; margin-top: 4px; }
+  .hint { font-size: 14px; color: var(--faint); display: flex; align-items: center; gap: 8px; }
+  .hint svg { width: 16px; height: 16px; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
+  .seg button {
+    border: 0; background: none; color: var(--muted); font: 600 13px var(--sans);
+    padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+
+  /* Seções */
+  section { padding: 84px 0 0; }
+  .eyebrow { font: 600 13px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mint); }
+  .head { max-width: 640px; margin-bottom: 36px; }
+  .head h2 { font-size: clamp(30px, 4.4vw, 44px); line-height: 1.1; margin-top: 10px; }
+  .head p { margin-top: 14px; color: var(--muted); font-size: 18px; }
+  .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 22px; }
+  .card .ic {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: rgba(var(--mint-rgb), 0.12); color: var(--mint); margin-bottom: 16px;
+  }
+  .card .ic svg { width: 22px; height: 22px; }
+  .card h3 { font-size: 18px; margin-bottom: 6px; }
+  .card p { color: var(--muted); font-size: 15px; }
+
+  .agents { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; }
+  .agents .head { margin-bottom: 0; }
+  .agents ul { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; }
+  .agents li { display: flex; gap: 10px; color: var(--muted); }
+  .agents li svg { flex: none; width: 20px; height: 20px; color: var(--mint); margin-top: 2px; }
+  .stage { background: var(--card); border: 1px solid var(--line); border-radius: 28px; padding: 26px; }
+  .moods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+  .moods figure { margin: 0; }
+  .moods img { width: 100%; max-width: 110px; margin: 0 auto; aspect-ratio: 1; border-radius: 20px; }
+  .moods figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .ask {
+    margin-top: 20px; background: #000; border-radius: 20px; padding: 16px;
+    display: flex; gap: 14px; align-items: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  }
+  .ask img { width: 46px; height: 46px; flex: none; border-radius: 12px; }
+  .ask .q { flex: 1; min-width: 0; font-size: 14px; }
+  .ask code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--mint); }
+  .ask .btns { display: flex; gap: 6px; flex: none; }
+  .ask .btns span { font: 600 13px var(--sans); padding: 7px 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); }
+  .ask .btns span.ok { background: var(--mint); color: #06140c; }
+  .caption { font-size: 13px; color: var(--faint); margin-top: 14px; text-align: center; }
+
+  .privacy {
+    display: flex; gap: 22px; align-items: center; padding: 28px 30px; border-radius: 26px;
+    background: linear-gradient(135deg, rgba(var(--mint-rgb), 0.1), rgba(var(--mint-rgb), 0.02));
+    border: 1px solid rgba(var(--mint-rgb), 0.18);
+  }
+  .privacy .ic { flex: none; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: rgba(var(--mint-rgb), 0.14); color: var(--mint); }
+  .privacy .ic svg { width: 26px; height: 26px; }
+  .privacy h3 { font-size: 20px; }
+  .privacy p { color: var(--muted); margin-top: 4px; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; counter-reset: step; }
+  .step { position: relative; }
+  .step .n {
+    width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--mint); color: #06140c; font: 700 15px var(--rounded); margin-bottom: 14px;
+  }
+  .step h3 { font-size: 18px; margin-bottom: 6px; }
+  .step p { color: var(--muted); font-size: 15px; }
+  .step p + p { margin-top: 10px; }
+  .step strong { color: var(--text); font-weight: 600; }
+  .path { display: inline; color: var(--text); font-weight: 600; }
+  #instalar.flash .step { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0% { border-color: rgba(var(--mint-rgb), 0.7); box-shadow: 0 0 0 4px rgba(var(--mint-rgb), 0.12); } 100% { border-color: var(--line); box-shadow: none; } }
+  .after { margin-top: 18px; color: var(--muted); font-size: 15px; display: flex; gap: 10px; align-items: flex-start; }
+  .after svg { width: 20px; height: 20px; color: var(--mint); flex: none; margin-top: 2px; }
+
+  .faq { display: grid; gap: 10px; max-width: 760px; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 0 20px; }
+  summary {
+    cursor: pointer; list-style: none; padding: 18px 0; font: 600 16px var(--sans);
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font: 400 22px var(--rounded); color: var(--muted); transition: transform 0.25s; }
+  details[open] summary::after { transform: rotate(45deg); }
+  details p { color: var(--muted); padding-bottom: 18px; margin-top: -4px; }
+
+  .final { text-align: center; padding: 100px 0 40px; }
+  .final h2 { font-size: clamp(30px, 4.4vw, 44px); }
+  .final .cta { margin-top: 26px; }
+  footer { border-top: 1px solid var(--line); margin-top: 60px; padding: 26px 0 40px; color: var(--faint); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+
+  @media (max-width: 960px) {
+    .features { grid-template-columns: repeat(2, 1fr); }
+    .agents { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .steps { grid-template-columns: 1fr; }
+    .privacy { flex-direction: column; align-items: flex-start; }
+    .hero { padding-top: 44px; }
+    section { padding-top: 64px; }
+    .ask { flex-wrap: wrap; }
+  }
+  @media (max-width: 520px) {
+    .features { grid-template-columns: 1fr; }
+    .lang button { padding: 5px 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .notch { transition-duration: 0.01s !important; }
+    .wave i { animation: none; transform: scaleY(0.6); }
+    .btn, .btn:hover { transition: none; transform: none; }
+    #instalar.flash .step { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.3 2.4 2.4 4.6-4.9"/></symbol>
+  </defs>
+</svg>
+
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="#">
+      <img src="assets/icon.png" alt="" width="28" height="28">
+      Nimbo
+    </a>
+    <div class="top-actions">
+      <div class="lang" role="group" aria-label="Idioma / Language">
+        <button type="button" data-set-lang="pt" aria-pressed="false">PT</button>
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="btn-small js-download" href="https://github.com/lancaabruno/nimbo/releases/latest/download/Nimbo.zip" tabindex="-1">
+        <svg aria-hidden="true"><use href="#i-download"/></svg>
+        <span lang="pt">Baixar</span><span lang="en">Download</span>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="hero wrap">
+    <img class="app-icon" src="assets/icon.png" alt="" width="92" height="92">
+    <h1>
+      <span lang="pt">Uma notch mais <em>tranquila</em><br>para o seu Mac.</span>
+      <span lang="en">A calmer <em>notch</em><br>for your Mac.</span>
+    </h1>
+    <p class="lede">
+      <span lang="pt">O Nimbo transforma a notch num painel vivo: música, foco, clima, calendário e seus agentes de IA a um gesto do topo da tela. Nativo, leve e totalmente local.</span>
+      <span lang="en">Nimbo turns the notch into a living panel: music, focus, weather, calendar and your AI agents, one gesture from the top of your screen. Native, light and fully local.</span>
+    </p>
+
+    <div class="cta">
+      <a class="btn js-download" href="https://github.com/lancaabruno/nimbo/releases/latest/download/Nimbo.zip">
+        <svg aria-hidden="true"><use href="#i-download"/></svg>
+        <span lang="pt">Baixar para Mac</span><span lang="en">Download for Mac</span>
+      </a>
+      <p class="meta">
+        <span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version">0.7.0</span><span class="dot">·</span><span class="js-size">2,5 MB</span><span class="js-date-wrap" hidden><span class="dot">·</span><span class="js-date"></span></span>
+      </p>
+      <p class="req">
+        <span lang="pt">macOS 14.2 ou mais novo · Mac com Apple Silicon (M1 ou mais novo)</span>
+        <span lang="en">macOS 14.2 or later · Mac with Apple silicon (M1 or later)</span>
+      </p>
+      <p class="news js-news" hidden><b><span lang="pt">Novidades:</span><span lang="en">What's new:</span></b> <span class="js-news-text"></span></p>
+      <p class="notice js-not-mac" hidden>
+        <span lang="pt">O Nimbo é um app para Mac. Abra esta página no seu Mac para baixar.</span>
+        <span lang="en">Nimbo is a Mac app. Open this page on your Mac to download it.</span>
+      </p>
+      <p class="started js-started" hidden role="status">
+        <span lang="pt">Baixando o Nimbo… Depois, é só seguir os <a href="#instalar">3 passos de instalação</a>.</span>
+        <span lang="en">Downloading Nimbo… Then just follow the <a href="#instalar">3 install steps</a>.</span>
+      </p>
+    </div>
+
+    <div class="demo">
+      <div class="device">
+        <div class="bezel">
+          <div class="screen" data-style="notch">
+            <div class="menubar" aria-hidden="true">
+              <span><i style="width:calc(10 * var(--u))"></i><i style="width:calc(34 * var(--u))"></i><i style="width:calc(26 * var(--u))"></i><i style="width:calc(30 * var(--u))"></i><i style="width:calc(24 * var(--u))"></i></span>
+              <span><i style="width:calc(18 * var(--u))"></i><i style="width:calc(14 * var(--u))"></i><i style="width:calc(22 * var(--u))"></i><i style="width:calc(46 * var(--u))"></i></span>
+            </div>
+            <div class="window a" aria-hidden="true"></div>
+            <div class="window b" aria-hidden="true"></div>
+
+            <button type="button" class="notch" data-live="music" aria-expanded="false" aria-label="Prévia da notch do Nimbo">
+              <span class="body">
+                <span class="cam"></span>
+                <span class="live music"><span class="art"></span><span class="wave"><i></i><i></i><i></i><i></i></span></span>
+                <span class="live volume">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h3.5L12 5.2v13.6L7.5 15H4z"/><path d="M15.5 8.6a4.8 4.8 0 0 1 0 6.8M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                  <span class="level"><i></i></span>
+                </span>
+                <span class="live agent"><img class="pet" src="assets/zen-working.png" alt=""><span class="count">2</span></span>
+                <span class="panel" aria-hidden="true">
+                  <span class="tabs">
+                    <span class="on"><span lang="pt">Resumo</span><span lang="en">Overview</span></span>
+                    <span><span lang="pt">Música</span><span lang="en">Music</span></span>
+                    <span><span lang="pt">Agenda</span><span lang="en">Calendar</span></span>
+                    <span><span lang="pt">Agentes</span><span lang="en">Agents</span></span>
+                  </span>
+                  <span class="grid">
+                    <span class="w">
+                      <span class="art"></span>
+                      <span class="t">
+                        <b><span lang="pt">Tocando agora</span><span lang="en">Now playing</span></b>
+                        <small>Apple Music</small>
+                        <span class="bar"><i></i></span>
+                      </span>
+                    </span>
+                    <span class="w">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="width:calc(34 * var(--u));height:calc(34 * var(--u))"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+                      <span class="t">
+                        <span class="big">24°</span>
+                        <small><span lang="pt">Ensolarado</span><span lang="en">Sunny</span></small>
+                      </span>
+                    </span>
+                    <span class="w">
+                      <img class="pet" src="assets/zen-working.png" alt="">
+                      <span class="t">
+                        <b><span lang="pt">Trabalhando…</span><span lang="en">Working…</span></b>
+                        <small>Claude Code</small>
+                      </span>
+                    </span>
+                    <span class="w">
+                      <svg viewBox="0 0 40 40" style="width:calc(40 * var(--u));height:calc(40 * var(--u))"><circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="4"/><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="30" transform="rotate(-90 20 20)"/></svg>
+                      <span class="t">
+                        <span class="big">17:24</span>
+                        <small><span lang="pt">Foco</span><span lang="en">Focus</span></small>
+                      </span>
+                    </span>
+                  </span>
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="demo-controls">
+        <p class="hint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.7-2.3L4.2 15.4a1.6 1.6 0 0 1 2.4-2.1L9 15.5"/></svg>
+          <span lang="pt">Passe o mouse na notch (ou toque) para abrir</span>
+          <span lang="en">Hover over the notch (or tap) to open it</span>
+        </p>
+        <div class="seg" role="group" aria-label="Formato / Shape">
+          <button type="button" data-style="notch" aria-pressed="true">Notch</button>
+          <button type="button" data-style="island" aria-pressed="false">Dynamic Island</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="wrap" id="recursos">
+    <div class="head">
+      <p class="eyebrow"><span lang="pt">Tudo a um gesto</span><span lang="en">One gesture away</span></p>
+      <h2><span lang="pt">Sem janelas, sem Dock. Só o topo da tela.</span><span lang="en">No windows, no Dock. Just the top of your screen.</span></h2>
+      <p><span lang="pt">Passe o mouse na notch e o Nimbo se abre com uma mola discreta. Tire o mouse e ele volta a ser só uma notch.</span><span lang="en">Hover over the notch and Nimbo opens with a gentle spring. Move away and it goes back to being just a notch.</span></p>
+    </div>
+    <div class="features">
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
+        <h3><span lang="pt">Sua notch, viva</span><span lang="en">Your notch, alive</span></h3>
+        <p><span lang="pt">Com o painel fechado, a notch mostra o que está acontecendo: a música tocando, o foco em andamento, a tomada.</span><span lang="en">Even closed, the notch shows what's happening: the song playing, your focus session, the charger.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3.5L12 5.2v13.6L7.5 15H4z"/><path d="M15.5 8.6a4.8 4.8 0 0 1 0 6.8M18 6.2a8.2 8.2 0 0 1 0 11.6"/></svg></div>
+        <h3><span lang="pt">Avisos no lugar certo</span><span lang="en">Alerts in the right place</span></h3>
+        <p><span lang="pt">Volume, brilho, Bluetooth e AirDrop viram uma linha discreta na notch, em vez de cobrir a tela.</span><span lang="en">Volume, brightness, Bluetooth and AirDrop become a quiet line in the notch instead of covering your screen.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="17" height="7" rx="2"/></svg></div>
+        <h3><span lang="pt">Resumo com widgets</span><span lang="en">Overview widgets</span></h3>
+        <p><span lang="pt">Calendário, clima, música, notas, foco e agentes numa grade que você arrasta e redimensiona.</span><span lang="en">Calendar, weather, music, notes, focus and agents in a grid you drag and resize.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+        <h3><span lang="pt">Calendário e clima</span><span lang="en">Calendar and weather</span></h3>
+        <p><span lang="pt">Os eventos do app Calendário (iCloud, Google, Exchange) e a previsão das próximas horas, sem abrir nada.</span><span lang="en">Events from the Calendar app (iCloud, Google, Exchange) and the next hours' forecast, without opening anything.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 4v6M6 14v6M12 4v2M12 10v10M18 4v10M18 18v2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="16" r="2"/></svg></div>
+        <h3><span lang="pt">Volume por app</span><span lang="en">Per-app volume</span></h3>
+        <p><span lang="pt">Cada app de 0 a 200%, com mudo e medidor, e a troca de saída entre alto-falantes e AirPods.</span><span lang="en">Each app from 0 to 200%, with mute and meters, plus switching output between speakers and AirPods.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg></div>
+        <h3><span lang="pt">Foco e Mac acordado</span><span lang="en">Focus and stay awake</span></h3>
+        <p><span lang="pt">Sessões de 15, 25 ou 50 minutos que sobrevivem ao repouso, e um botão para o Mac não dormir.</span><span lang="en">15, 25 or 50-minute sessions that survive sleep, and a switch that keeps your Mac awake.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M4 13h4.5l1 2h5l1-2H20"/></svg></div>
+        <h3><span lang="pt">Arquivos e notas</span><span lang="en">Files and notes</span></h3>
+        <p><span lang="pt">Solte arquivos na notch para levá-los a outro lugar depois, e anote o que não pode esquecer.</span><span lang="en">Drop files on the notch to carry them somewhere else later, and jot down what you can't forget.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h18"/><path d="M8 4.5V6a2.5 2.5 0 0 0 2.5 2.5h3A2.5 2.5 0 0 0 16 6V4.5"/><rect x="6.5" y="14" width="11" height="5" rx="2.5"/></svg></div>
+        <h3><span lang="pt">Do seu jeito</span><span lang="en">Make it yours</span></h3>
+        <p><span lang="pt">Notch ou Dynamic Island, cinco cores, cinco mascotes, tamanho, opacidade e as abas que você quiser.</span><span lang="en">Notch or Dynamic Island, five colors, five mascots, size, opacity and the tabs you want.</span></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap" id="agentes">
+    <div class="agents">
+      <div class="head">
+        <p class="eyebrow"><span lang="pt">Para quem usa agentes de IA</span><span lang="en">For AI agent users</span></p>
+        <h2><span lang="pt">Um companheiro para o Claude Code e o Codex</span><span lang="en">A companion for Claude Code and Codex</span></h2>
+        <p><span lang="pt">Enquanto você faz outra coisa, o mascote mostra o que seus agentes estão fazendo, e a notch abre quando eles precisam de você.</span><span lang="en">While you do something else, the mascot shows what your agents are up to, and the notch opens when they need you.</span></p>
+        <ul>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><span lang="pt">Pensando, trabalhando, pedindo atenção, erro ou concluído, em tempo real.</span><span lang="en">Thinking, working, needs attention, error or done, in real time.</span></span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><span lang="pt">Permita ou negue ferramentas direto na notch, sem voltar ao terminal.</span><span lang="en">Allow or deny tools right from the notch, without going back to the terminal.</span></span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><span lang="pt">Responda às perguntas de múltipla escolha do Claude ali mesmo.</span><span lang="en">Answer Claude's multiple-choice questions right there.</span></span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><span lang="pt">Um som ao concluir, e Não perturbe quando você precisa de silêncio.</span><span lang="en">A sound when it's done, and Do Not Disturb when you need quiet.</span></span></li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="moods">
+          <figure><img src="assets/zen-thinking.png" alt="" width="110" height="110" loading="lazy"><figcaption><span lang="pt">Pensando</span><span lang="en">Thinking</span></figcaption></figure>
+          <figure><img src="assets/zen-working.png" alt="" width="110" height="110" loading="lazy"><figcaption><span lang="pt">Trabalhando</span><span lang="en">Working</span></figcaption></figure>
+          <figure><img src="assets/zen-attention.png" alt="" width="110" height="110" loading="lazy"><figcaption><span lang="pt">Atenção</span><span lang="en">Attention</span></figcaption></figure>
+          <figure><img src="assets/zen-done.png" alt="" width="110" height="110" loading="lazy"><figcaption><span lang="pt">Concluído</span><span lang="en">Done</span></figcaption></figure>
+        </div>
+        <div class="ask" aria-hidden="true">
+          <img src="assets/zen-attention.png" alt="" width="46" height="46" loading="lazy">
+          <p class="q"><span lang="pt">Claude quer executar</span><span lang="en">Claude wants to run</span><br><code>npm test</code></p>
+          <div class="btns"><span><span lang="pt">Negar</span><span lang="en">Deny</span></span><span class="ok"><span lang="pt">Permitir</span><span lang="en">Allow</span></span></div>
+        </div>
+        <p class="caption"><span lang="pt">Este é o Zen, um dos cinco mascotes.</span><span lang="en">This is Zen, one of five mascots.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="privacy">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></div>
+      <div>
+        <h3><span lang="pt">Tudo local. Nada sai do seu Mac.</span><span lang="en">All local. Nothing leaves your Mac.</span></h3>
+        <p><span lang="pt">Sem conta e sem rastreamento. O Nimbo só usa a internet para buscar o clima (Open-Meteo) e procurar atualizações. Música, calendário, notas e agentes ficam no seu Mac.</span><span lang="en">No account, no tracking. Nimbo only goes online to fetch the weather (Open-Meteo) and check for updates. Music, calendar, notes and agents stay on your Mac.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="instalar">
+    <div class="head">
+      <p class="eyebrow"><span lang="pt">Instalação</span><span lang="en">Install</span></p>
+      <h2><span lang="pt">Pronto em três passos</span><span lang="en">Ready in three steps</span></h2>
+    </div>
+    <div class="steps">
+      <div class="card step">
+        <div class="n">1</div>
+        <h3><span lang="pt">Baixe e abra o ZIP</span><span lang="en">Download and open the ZIP</span></h3>
+        <p><span lang="pt">Clique em <strong>Baixar para Mac</strong> e abra o <strong>Nimbo.zip</strong> em Downloads. O Safari costuma descompactar sozinho.</span><span lang="en">Click <strong>Download for Mac</strong> and open <strong>Nimbo.zip</strong> in Downloads. Safari usually unzips it for you.</span></p>
+      </div>
+      <div class="card step">
+        <div class="n">2</div>
+        <h3><span lang="pt">Leve para Aplicativos</span><span lang="en">Move it to Applications</span></h3>
+        <p><span lang="pt">Arraste o <strong>Nimbo</strong> para a pasta <strong>Aplicativos</strong>. Se abrir direto do Downloads, o próprio Nimbo oferece mover-se com um clique.</span><span lang="en">Drag <strong>Nimbo</strong> into your <strong>Applications</strong> folder. If you open it straight from Downloads, Nimbo offers to move itself with one click.</span></p>
+      </div>
+      <div class="card step">
+        <div class="n">3</div>
+        <h3><span lang="pt">Abra e confirme uma vez</span><span lang="en">Open it and confirm once</span></h3>
+        <p><span lang="pt">O Nimbo ainda não é notarizado pela Apple, então na primeira vez o macOS avisa que não pode verificá-lo. Feche o aviso, abra <span class="path">Ajustes do Sistema → Privacidade e Segurança</span>, role até o fim e clique em <strong>Abrir Mesmo Assim</strong>.</span><span lang="en">Nimbo isn't notarized by Apple yet, so the first time macOS says it can't verify it. Close the alert, open <span class="path">System Settings → Privacy &amp; Security</span>, scroll to the bottom and click <strong>Open Anyway</strong>.</span></p>
+        <p><span lang="pt">No macOS Sonoma, basta clicar no Nimbo com o botão direito e escolher <strong>Abrir</strong>.</span><span lang="en">On macOS Sonoma, just right-click Nimbo and choose <strong>Open</strong>.</span></p>
+      </div>
+    </div>
+    <p class="after">
+      <svg aria-hidden="true"><use href="#i-check"/></svg>
+      <span><span lang="pt">Pronto: as boas-vindas mostram o que o Nimbo faz e pedem as permissões. As próximas versões chegam pelo próprio app, em Ajustes → Atualizações.</span><span lang="en">That's it: the welcome tour shows what Nimbo does and asks for permissions. Future versions arrive inside the app, in Settings → Updates.</span></span>
+    </p>
+  </section>
+
+  <section class="wrap" id="duvidas">
+    <div class="head">
+      <p class="eyebrow"><span lang="pt">Dúvidas</span><span lang="en">Questions</span></p>
+      <h2><span lang="pt">Perguntas frequentes</span><span lang="en">Frequently asked</span></h2>
+    </div>
+    <div class="faq">
+      <details>
+        <summary><span lang="pt">Meu Mac é compatível?</span><span lang="en">Will it run on my Mac?</span></summary>
+        <p><span lang="pt">O Nimbo precisa do macOS 14.2 ou mais novo e de um Mac com Apple Silicon (M1 ou mais novo). Macs com processador Intel ainda não são compatíveis.</span><span lang="en">Nimbo needs macOS 14.2 or later and a Mac with Apple silicon (M1 or later). Intel Macs aren't supported yet.</span></p>
+      </details>
+      <details>
+        <summary><span lang="pt">E se a minha tela não tiver notch?</span><span lang="en">What if my display has no notch?</span></summary>
+        <p><span lang="pt">Funciona do mesmo jeito: o Nimbo aparece como um painel no centro do topo da tela, ou como uma Dynamic Island, se você preferir.</span><span lang="en">It works the same way: Nimbo shows up as a panel at the top center of the screen, or as a Dynamic Island if you prefer.</span></p>
+      </details>
+      <details>
+        <summary><span lang="pt">Por que o macOS pede confirmação ao abrir?</span><span lang="en">Why does macOS ask me to confirm when opening it?</span></summary>
+        <p><span lang="pt">O Nimbo é assinado, mas ainda não passa pela notarização da Apple. O macOS pede sua confirmação só na primeira abertura; as atualizações feitas pelo app não pedem de novo.</span><span lang="en">Nimbo is signed but not yet notarized by Apple. macOS asks you to confirm only the first time you open it; updates made by the app don't ask again.</span></p>
+      </details>
+      <details>
+        <summary><span lang="pt">Como eu atualizo?</span><span lang="en">How do I update?</span></summary>
+        <p><span lang="pt">O Nimbo procura versões novas sozinho e avisa em Ajustes → Atualizações. Com um clique ele baixa, confere a assinatura, troca o app e reabre. Nunca instala sem você pedir.</span><span lang="en">Nimbo checks for new versions on its own and lets you know in Settings → Updates. One click downloads it, checks the signature, swaps the app and reopens. It never installs without asking.</span></p>
+      </details>
+      <details>
+        <summary><span lang="pt">Quais permissões ele pede?</span><span lang="en">What permissions does it ask for?</span></summary>
+        <p><span lang="pt">Só as dos recursos que você usar, e só quando você ativar: Acessibilidade para as teclas de volume e brilho, Calendários para a agenda, Automação para controlar a música e Gravação de Áudio do Sistema para o volume por app.</span><span lang="en">Only those for the features you use, and only when you turn them on: Accessibility for the volume and brightness keys, Calendars for your schedule, Automation to control music, and System Audio Recording for per-app volume.</span></p>
+      </details>
+    </div>
+  </section>
+
+  <section class="wrap final">
+    <h2><span lang="pt">Pronto para uma notch mais tranquila?</span><span lang="en">Ready for a calmer notch?</span></h2>
+    <div class="cta">
+      <a class="btn js-download" href="https://github.com/lancaabruno/nimbo/releases/latest/download/Nimbo.zip">
+        <svg aria-hidden="true"><use href="#i-download"/></svg>
+        <span lang="pt">Baixar para Mac</span><span lang="en">Download for Mac</span>
+      </a>
+      <p class="meta"><span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version">0.7.0</span><span class="dot">·</span><span class="js-size">2,5 MB</span></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Nimbo <span class="js-version">0.7.0</span></span>
+    <a href="https://github.com/lancaabruno/nimbo"><span lang="pt">Código-fonte</span><span lang="en">Source code</span> ↗</a>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var REPO = "lancaabruno/nimbo";
+  var root = document.documentElement;
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var TEXT = {
+    pt: {
+      title: "Nimbo · Uma notch mais tranquila para o Mac",
+      description: "Nimbo transforma a notch do Mac num painel vivo: música, foco, clima, calendário e seus agentes de IA a um gesto do topo da tela. Nativo, leve e local.",
+      notch: "Prévia da notch do Nimbo. Passe o mouse ou toque para abrir.",
+      locale: "pt-BR"
+    },
+    en: {
+      title: "Nimbo · A calmer notch for your Mac",
+      description: "Nimbo turns your Mac's notch into a living panel: music, focus, weather, calendar and your AI agents, one gesture from the top of your screen. Native, light and local.",
+      notch: "Preview of Nimbo's notch. Hover or tap to open it.",
+      locale: "en-US"
+    }
+  };
+
+  // Versão publicada: valores fixos no HTML até a API do GitHub responder.
+  var release = { version: "0.7.0", size: 2475765, date: null, notes: [] };
+
+  function lang() { return root.dataset.lang === "en" ? "en" : "pt"; }
+
+  function setLang(next) {
+    root.dataset.lang = next;
+    root.lang = next === "pt" ? "pt-BR" : "en";
+    try { localStorage.setItem("nimbo.lang", next); } catch (e) {}
+    document.querySelectorAll("[data-set-lang]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.setLang === next));
+    });
+    document.title = TEXT[next].title;
+    var meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute("content", TEXT[next].description);
+    var notch = document.querySelector(".notch");
+    if (notch) notch.setAttribute("aria-label", TEXT[next].notch);
+    renderRelease();
+  }
+
+  document.querySelectorAll("[data-set-lang]").forEach(function (b) {
+    b.addEventListener("click", function () { setLang(b.dataset.setLang); });
+  });
+
+  function renderRelease() {
+    var locale = TEXT[lang()].locale;
+    var mb = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(release.size / 1e6) + " MB";
+    document.querySelectorAll(".js-version").forEach(function (el) { el.textContent = release.version; });
+    document.querySelectorAll(".js-size").forEach(function (el) { el.textContent = mb; });
+    if (release.date) {
+      var when = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(release.date);
+      document.querySelectorAll(".js-date").forEach(function (el) { el.textContent = when; });
+      document.querySelectorAll(".js-date-wrap").forEach(function (el) { el.hidden = false; });
+    }
+    var news = document.querySelector(".js-news");
+    if (news && release.notes.length) {
+      news.querySelector(".js-news-text").textContent = release.notes.join(" · ");
+      news.hidden = false;
+    }
+  }
+
+  // "* Título do PR by @alguém in https://…" → "Título do PR".
+  function parseNotes(body) {
+    return String(body).split(/\r?\n/).map(function (line) {
+      var m = line.match(/^\s*[*-]\s+(.+?)(?:\s+by\s+@[\w-]+)?(?:\s+in\s+https?:\/\/\S+)?\s*$/);
+      return m ? m[1].trim() : null;
+    }).filter(function (t) { return t && !/full changelog/i.test(t); }).slice(0, 3);
+  }
+
+  function loadRelease() {
+    if (!window.fetch) return;
+    fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.tag_name) return;
+        var asset = (d.assets || []).filter(function (a) { return a.name === "Nimbo.zip"; })[0];
+        release.version = String(d.tag_name).replace(/^v/, "");
+        if (asset && asset.size) release.size = asset.size;
+        if (d.published_at) release.date = new Date(d.published_at);
+        release.notes = parseNotes(d.body || "");
+        // Link direto do arquivo desta versão, só se for mesmo uma release deste repositório.
+        var prefix = "https://github.com/" + REPO + "/releases/download/";
+        if (asset && typeof asset.browser_download_url === "string" && asset.browser_download_url.indexOf(prefix) === 0) {
+          document.querySelectorAll(".js-download").forEach(function (a) { a.href = asset.browser_download_url; });
+        }
+        renderRelease();
+      })
+      .catch(function () {});
+  }
+
+  // Fora do Mac (iPhone, iPad, Windows…) o botão continua, com um aviso.
+  var ua = navigator.userAgent || "";
+  var isMac = /Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) < 2;
+  if (!isMac) document.querySelector(".js-not-mac").hidden = false;
+
+  // Depois do clique: aponta para os passos de instalação.
+  document.querySelectorAll(".js-download").forEach(function (a) {
+    a.addEventListener("click", function () {
+      if (!isMac) return;
+      var started = document.querySelector(".js-started");
+      started.hidden = false;
+      var steps = document.getElementById("instalar");
+      steps.classList.remove("flash");
+      void steps.offsetWidth;
+      steps.classList.add("flash");
+    });
+  });
+
+  var header = document.getElementById("top");
+  var heroButton = document.querySelector(".hero .btn");
+  function onScroll() {
+    var past = heroButton.getBoundingClientRect().bottom < 60;
+    header.classList.toggle("scrolled", past);
+    header.querySelector(".btn-small").tabIndex = past ? 0 : -1;
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  // Prévia da notch: revezando o conteúdo ao vivo; abre ao passar o mouse, tocar ou com o teclado.
+  var screen = document.querySelector(".screen");
+  var notch = document.querySelector(".notch");
+  var liveStates = ["music", "volume", "agent"];
+  var liveIndex = 0;
+  var isOpen = false;
+  var touched = false;
+  var onScreen = true;
+  var closeTimer = null;
+  var demoTimer = null;
+  var lastPointer = "mouse";
+
+  function setOpen(open) {
+    isOpen = open;
+    notch.classList.toggle("is-open", open);
+    notch.setAttribute("aria-expanded", String(open));
+  }
+
+  notch.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType; });
+  notch.addEventListener("pointerenter", function (e) {
+    if (e.pointerType !== "mouse") return;
+    touched = true;
+    clearTimeout(closeTimer);
+    clearTimeout(demoTimer);
+    setOpen(true);
+  });
+  notch.addEventListener("pointerleave", function (e) {
+    if (e.pointerType !== "mouse") return;
+    closeTimer = setTimeout(function () { setOpen(false); }, 320);
+  });
+  notch.addEventListener("click", function (e) {
+    // Com o mouse, o hover já abriu; toque e teclado alternam.
+    var keyboard = e.detail === 0;
+    if (!keyboard && lastPointer === "mouse") return;
+    touched = true;
+    clearTimeout(demoTimer);
+    setOpen(!isOpen);
+  });
+  notch.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && isOpen) setOpen(false);
+  });
+
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      onScreen = entries[0].isIntersecting;
+    }).observe(screen);
+  }
+
+  if (!reduceMotion) {
+    setInterval(function () {
+      if (isOpen || !onScreen || document.hidden) return;
+      liveIndex = (liveIndex + 1) % liveStates.length;
+      notch.dataset.live = liveStates[liveIndex];
+    }, 3200);
+    // Mostra uma vez o que acontece ao passar o mouse, se a pessoa ainda não tentou.
+    demoTimer = setTimeout(function () {
+      if (touched || !onScreen) return;
+      setOpen(true);
+      demoTimer = setTimeout(function () { if (!touched) setOpen(false); }, 3000);
+    }, 2400);
+  }
+
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var style = b.dataset.style;
+      screen.dataset.style = style;
+      document.querySelectorAll(".seg button").forEach(function (o) {
+        o.setAttribute("aria-pressed", String(o === b));
+      });
+      // Como nas boas-vindas do app: escolhida, abre e fecha com a mola do próprio formato.
+      if (reduceMotion || isOpen) return;
+      touched = true;
+      clearTimeout(demoTimer);
+      setOpen(true);
+      demoTimer = setTimeout(function () { setOpen(false); }, 1100);
+    });
+  });
+
+  setLang(lang());
+  loadRelease();
+})();
+</script>
+</body>
+</html>
