@@ -359,11 +359,81 @@
   .step p { color: var(--muted); font-size: 15px; }
   .step p + p { margin-top: 10px; }
   .step strong { color: var(--text); font-weight: 600; }
+  .step a, details p a { color: var(--mint); font-weight: 600; text-decoration: none; }
+  .step a:hover, details p a:hover { text-decoration: underline; }
   .path { display: inline; color: var(--text); font-weight: 600; }
   #instalar.flash .step { animation: flash 1.6s ease-out; }
   @keyframes flash { 0% { border-color: rgba(var(--mint-rgb), 0.7); box-shadow: 0 0 0 4px rgba(var(--mint-rgb), 0.12); } 100% { border-color: var(--line); box-shadow: none; } }
   .after { margin-top: 18px; color: var(--muted); font-size: 15px; display: flex; gap: 10px; align-items: flex-start; }
   .after svg { width: 20px; height: 20px; color: var(--mint); flex: none; margin-top: 2px; }
+
+  /* Passo a passo para quando o macOS recusa abrir o app na primeira vez. */
+  .blocked {
+    margin-top: 28px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 36px; align-items: center;
+    padding: 32px; border-radius: 26px; background: var(--card); border: 1px solid var(--line);
+    scroll-margin-top: 80px;
+  }
+  .blocked h3 { font-size: 26px; line-height: 1.15; margin-top: 8px; }
+  .blocked .intro { color: var(--muted); margin-top: 10px; }
+  .howto { margin: 20px 0 0; padding: 0; list-style: none; counter-reset: how; display: grid; gap: 12px; }
+  .howto li { counter-increment: how; position: relative; padding-left: 38px; color: var(--muted); }
+  .howto li::before {
+    content: counter(how); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%;
+    background: rgba(var(--mint-rgb), 0.14); color: var(--mint); font: 700 13px/26px var(--rounded); text-align: center;
+  }
+  .howto strong, .blocked .path { color: var(--text); font-weight: 600; }
+  .tip { margin-top: 16px; font-size: 14px; color: var(--faint); }
+  .tip strong { color: var(--muted); font-weight: 600; }
+  details.term { background: none; border: 0; padding: 0; margin-top: 10px; }
+  details.term summary { padding: 6px 0; font: 600 14px var(--sans); color: var(--muted); justify-content: flex-start; gap: 10px; }
+  details.term p { padding-bottom: 8px; margin-top: 0; font-size: 14px; }
+  .term pre {
+    margin: 4px 0 8px; padding: 12px 14px; border-radius: 12px; background: #000; color: var(--mint);
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all;
+  }
+  .mock {
+    border-radius: 16px; overflow: hidden; background: #1e1e1f; border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5); display: grid; grid-template-columns: 40% 1fr;
+    min-height: 290px; font: 12px/1.35 var(--sans);
+  }
+  .mock .side { position: relative; background: #252527; padding: 36px 8px 10px; display: grid; align-content: start; gap: 2px; }
+  .mock .side::before {
+    content: ""; position: absolute; left: 13px; top: 13px; width: 10px; height: 10px; border-radius: 50%;
+    background: #ff5f57; box-shadow: 16px 0 0 #febc2e, 32px 0 0 #28c840;
+  }
+  .mock .item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; color: rgba(255, 255, 255, 0.82); white-space: nowrap; overflow: hidden; }
+  .mock .item i { width: 16px; height: 16px; border-radius: 4px; flex: none; }
+  .mock .item span { overflow: hidden; text-overflow: ellipsis; }
+  .mock .item.on { background: #0a5fd6; color: #fff; }
+  .mock .pane { padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .mock .pane b { font-size: 15px; }
+  .mock .group { background: #2a2a2c; border-radius: 10px; padding: 10px 12px; display: grid; gap: 9px; }
+  .mock .group small { color: rgba(255, 255, 255, 0.5); font-size: 11px; font-weight: 600; }
+  .mock .row { color: rgba(255, 255, 255, 0.55); }
+  .mock .row.hit { color: rgba(255, 255, 255, 0.9); display: grid; gap: 8px; }
+  .mock .open {
+    justify-self: end; position: relative; background: #3a3a3c; color: #fff; border-radius: 6px; padding: 4px 12px; font-weight: 600;
+    box-shadow: 0 0 0 2px var(--mint), 0 0 0 6px rgba(var(--mint-rgb), 0.22);
+    animation: ring 2s ease-in-out infinite;
+  }
+  .mock .open svg { position: absolute; right: -14px; bottom: -18px; width: 18px; height: 22px; }
+  @keyframes ring { 50% { box-shadow: 0 0 0 2px var(--mint), 0 0 0 9px rgba(var(--mint-rgb), 0.1); } }
+
+  /* Contato */
+  .contact-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px 28px; flex-wrap: wrap;
+    padding: 28px 30px; border-radius: 26px; background: var(--card); border: 1px solid var(--line);
+  }
+  .contact-card h3 { font-size: 22px; }
+  .contact-card p { color: var(--muted); margin-top: 4px; }
+  .btn-ghost {
+    display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 16px var(--sans);
+    padding: 12px 20px; border-radius: 999px; border: 1px solid rgba(var(--mint-rgb), 0.35); color: var(--mint);
+    background: rgba(var(--mint-rgb), 0.08); transition: background 0.2s;
+  }
+  .btn-ghost:hover { background: rgba(var(--mint-rgb), 0.16); }
+  .btn-ghost svg { width: 18px; height: 18px; }
+  .final + .contact { padding-top: 0; }
 
   .faq { display: grid; gap: 10px; max-width: 760px; }
   details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 0 20px; }
@@ -383,9 +453,11 @@
   footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
   footer a { color: var(--muted); text-decoration: none; }
   footer a:hover { color: var(--text); }
+  footer .links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 
   @media (max-width: 960px) {
     .features { grid-template-columns: repeat(2, 1fr); }
+    .blocked { grid-template-columns: 1fr; padding: 24px; }
     .agents { grid-template-columns: 1fr; }
   }
   @media (max-width: 720px) {
@@ -405,6 +477,7 @@
     .wave i { animation: none; transform: scaleY(0.6); }
     .btn, .btn:hover { transition: none; transform: none; }
     #instalar.flash .step { animation: none; }
+    .mock .open { animation: none; }
   }
 </style>
 </head>
@@ -658,14 +731,55 @@
       <div class="card step">
         <div class="n">3</div>
         <h3><span lang="pt">Abra e confirme uma vez</span><span lang="en">Open it and confirm once</span></h3>
-        <p><span lang="pt">O Nimbo ainda não é notarizado pela Apple, então na primeira vez o macOS avisa que não pode verificá-lo. Feche o aviso, abra <span class="path">Ajustes do Sistema → Privacidade e Segurança</span>, role até o fim e clique em <strong>Abrir Mesmo Assim</strong>.</span><span lang="en">Nimbo isn't notarized by Apple yet, so the first time macOS says it can't verify it. Close the alert, open <span class="path">System Settings → Privacy &amp; Security</span>, scroll to the bottom and click <strong>Open Anyway</strong>.</span></p>
-        <p><span lang="pt">No macOS Sonoma, basta clicar no Nimbo com o botão direito e escolher <strong>Abrir</strong>.</span><span lang="en">On macOS Sonoma, just right-click Nimbo and choose <strong>Open</strong>.</span></p>
+        <p><span lang="pt">O Nimbo ainda não é notarizado pela Apple, então na primeira vez o macOS pode recusar abri-lo. Você libera uma vez em <span class="path">Privacidade e Segurança</span> e pronto.</span><span lang="en">Nimbo isn't notarized by Apple yet, so the first time macOS may refuse to open it. You allow it once in <span class="path">Privacy &amp; Security</span> and you're done.</span></p>
+        <p><a href="#abrir-mesmo-assim"><span lang="pt">Veja o passo a passo ↓</span><span lang="en">See how, step by step ↓</span></a></p>
       </div>
     </div>
     <p class="after">
       <svg aria-hidden="true"><use href="#i-check"/></svg>
       <span><span lang="pt">Pronto: as boas-vindas mostram o que o Nimbo faz e pedem as permissões. As próximas versões chegam pelo próprio app, em Ajustes → Atualizações.</span><span lang="en">That's it: the welcome tour shows what Nimbo does and asks for permissions. Future versions arrive inside the app, in Settings → Updates.</span></span>
     </p>
+
+    <div class="blocked" id="abrir-mesmo-assim">
+      <div>
+        <p class="eyebrow"><span lang="pt">Se o Mac não deixar abrir</span><span lang="en">If your Mac won't open it</span></p>
+        <h3><span lang="pt">“Nimbo” não foi aberto? Libere em quatro cliques.</span><span lang="en">“Nimbo” Not Opened? Allow it in four clicks.</span></h3>
+        <p class="intro"><span lang="pt">O aviso aparece porque a Apple ainda não conferiu o Nimbo (a notarização). Ele não quer dizer que o app tenha um problema, e você só precisa liberar uma vez.</span><span lang="en">The alert appears because Apple hasn't checked Nimbo yet (notarization). It doesn't mean anything is wrong with the app, and you only need to allow it once.</span></p>
+        <ol class="howto">
+          <li><span lang="pt">No aviso, clique em <strong>Concluído</strong> (ou <strong>OK</strong>). Não escolha <strong>Mover para o Lixo</strong>.</span><span lang="en">In the alert, click <strong>Done</strong> (or <strong>OK</strong>). Don't choose <strong>Move to Trash</strong>.</span></li>
+          <li><span lang="pt">Abra o menu Apple → <span class="path">Ajustes do Sistema</span> e entre em <span class="path">Privacidade e Segurança</span>.</span><span lang="en">Open the Apple menu → <span class="path">System Settings</span> and go to <span class="path">Privacy &amp; Security</span>.</span></li>
+          <li><span lang="pt">Role até a seção <strong>Segurança</strong>. Ao lado do aviso de que o Nimbo foi bloqueado, clique em <strong>Abrir Mesmo Assim</strong>.</span><span lang="en">Scroll down to the <strong>Security</strong> section. Next to the note that Nimbo was blocked, click <strong>Open Anyway</strong>.</span></li>
+          <li><span lang="pt">Se o macOS perguntar de novo, clique em <strong>Abrir Mesmo Assim</strong> e confirme com sua senha ou Touch ID. O Nimbo abre e as boas-vindas começam.</span><span lang="en">If macOS asks again, click <strong>Open Anyway</strong> and confirm with your password or Touch ID. Nimbo opens and the welcome tour starts.</span></li>
+        </ol>
+        <p class="tip"><span lang="pt"><strong>Não achou o botão?</strong> Ele só aparece depois de você tentar abrir o Nimbo, e some depois de cerca de uma hora. Tente abrir o Nimbo de novo e volte aos Ajustes. No macOS Sonoma (14), também dá para clicar no Nimbo com o botão direito, escolher <strong>Abrir</strong> e confirmar.</span><span lang="en"><strong>Can't find the button?</strong> It only appears after you try to open Nimbo, and it goes away after about an hour. Try opening Nimbo again, then go back to Settings. On macOS Sonoma (14), you can also right-click Nimbo, choose <strong>Open</strong> and confirm.</span></p>
+        <details class="term">
+          <summary><span lang="pt">Prefere o Terminal?</span><span lang="en">Prefer the Terminal?</span></summary>
+          <p><span lang="pt">Com o Nimbo em Aplicativos, este comando tira a marca de “baixado da internet” e ele abre direto:</span><span lang="en">With Nimbo in Applications, this command removes the “downloaded from the internet” flag so it opens directly:</span></p>
+          <pre>xattr -dr com.apple.quarantine /Applications/Nimbo.app</pre>
+        </details>
+      </div>
+      <div class="mock" aria-hidden="true">
+        <div class="side">
+          <span class="item"><i style="background:#0a84ff"></i><span>Wi-Fi</span></span>
+          <span class="item"><i style="background:#0a84ff"></i><span>Bluetooth</span></span>
+          <span class="item"><i style="background:#8e8e93"></i><span lang="pt">Geral</span><span lang="en">General</span></span>
+          <span class="item"><i style="background:#3a3a3c"></i><span lang="pt">Aparência</span><span lang="en">Appearance</span></span>
+          <span class="item on"><i style="background:#1f6fe5;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)"></i><span lang="pt">Privacidade e Segurança</span><span lang="en">Privacy &amp; Security</span></span>
+          <span class="item"><i style="background:#30d158"></i><span lang="pt">Bateria</span><span lang="en">Battery</span></span>
+        </div>
+        <div class="pane">
+          <b><span lang="pt">Privacidade e Segurança</span><span lang="en">Privacy &amp; Security</span></b>
+          <div class="group">
+            <small><span lang="pt">Segurança</span><span lang="en">Security</span></small>
+            <span class="row"><span lang="pt">Permitir aplicativos de: App Store e desenvolvedores identificados</span><span lang="en">Allow applications from: App Store &amp; Known Developers</span></span>
+            <span class="row hit">
+              <span><span lang="pt">“Nimbo” foi bloqueado para proteger o seu Mac.</span><span lang="en">“Nimbo” was blocked to protect your Mac.</span></span>
+              <span class="open"><span lang="pt">Abrir Mesmo Assim</span><span lang="en">Open Anyway</span><svg viewBox="0 0 18 22"><path d="M2 1.5v16l4.2-3.9 2.7 6.3 2.6-1.1-2.7-6.2h5.9z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg></span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="wrap" id="duvidas">
@@ -684,7 +798,7 @@
       </details>
       <details>
         <summary><span lang="pt">Por que o macOS pede confirmação ao abrir?</span><span lang="en">Why does macOS ask me to confirm when opening it?</span></summary>
-        <p><span lang="pt">O Nimbo é assinado, mas ainda não passa pela notarização da Apple. O macOS pede sua confirmação só na primeira abertura; as atualizações feitas pelo app não pedem de novo.</span><span lang="en">Nimbo is signed but not yet notarized by Apple. macOS asks you to confirm only the first time you open it; updates made by the app don't ask again.</span></p>
+        <p><span lang="pt">O Nimbo é assinado, mas ainda não passa pela notarização da Apple. O macOS pede sua confirmação só na primeira abertura; as atualizações feitas pelo app não pedem de novo. <a href="#abrir-mesmo-assim">Veja como liberar</a>.</span><span lang="en">Nimbo is signed but not yet notarized by Apple. macOS asks you to confirm only the first time you open it; updates made by the app don't ask again. <a href="#abrir-mesmo-assim">See how to allow it</a>.</span></p>
       </details>
       <details>
         <summary><span lang="pt">Como eu atualizo?</span><span lang="en">How do I update?</span></summary>
@@ -707,12 +821,27 @@
       <p class="meta js-meta" data-pending><span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version"></span><span class="dot">·</span><span class="js-size"></span></p>
     </div>
   </section>
+  <section class="wrap contact" id="contato">
+    <div class="contact-card">
+      <div>
+        <h3><span lang="pt">Fale comigo</span><span lang="en">Get in touch</span></h3>
+        <p><span lang="pt">Encontrou um problema, tem uma ideia ou só quer dar um oi? Escreva para mim.</span><span lang="en">Found a problem, have an idea or just want to say hi? Write to me.</span></p>
+      </div>
+      <a class="btn-ghost" href="mailto:lancaabruno@gmail.com?subject=Nimbo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
+        lancaabruno@gmail.com
+      </a>
+    </div>
+  </section>
 </main>
 
 <footer>
   <div class="wrap">
     <span>Nimbo<span class="js-foot-version" hidden> <span class="js-version"></span></span></span>
-    <a href="https://github.com/lancaabruno/nimbo"><span lang="pt">Código-fonte</span><span lang="en">Source code</span> ↗</a>
+    <span class="links">
+      <a href="mailto:lancaabruno@gmail.com?subject=Nimbo"><span lang="pt">Contato</span><span lang="en">Contact</span>: lancaabruno@gmail.com</a>
+      <a href="https://github.com/lancaabruno/nimbo"><span lang="pt">Código-fonte</span><span lang="en">Source code</span> ↗</a>
+    </span>
   </div>
 </footer>
 
