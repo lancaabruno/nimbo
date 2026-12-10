@@ -73,6 +73,12 @@ gh workflow run deploy-site.yml
 
 O workflow precisa dos segredos `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` no repositório. Pull requests que mexem no site ganham uma prévia da Vercel.
 
+O QR Code do Pix (`site/assets/pix-qr.svg`) sai de `scripts/make-pix-qr.swift`, que confere o código e lê o QR de volta antes de salvar. Para trocar a chave, gere de novo e ponha o código que ele imprime no `data-code` do botão "Copiar código Pix":
+
+```bash
+swift scripts/make-pix-qr.swift --key <chave aleatória> --name NIMBO --city 'São Paulo'
+```
+
 Desenvolvimento e testes:
 
 ```bash
