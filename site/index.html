@@ -433,7 +433,26 @@
   }
   .btn-ghost:hover { background: rgba(var(--mint-rgb), 0.16); }
   .btn-ghost svg { width: 18px; height: 18px; }
-  .final + .contact { padding-top: 0; }
+  /* Apoio pelo Ko-fi. */
+  .support-link {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font: 600 13px var(--sans);
+    color: var(--muted); padding: 5px 10px; border-radius: 999px; transition: color 0.2s, background 0.2s;
+  }
+  .support-link:hover { color: var(--mint); background: rgba(var(--mint-rgb), 0.08); }
+  .support-link svg { width: 15px; height: 15px; }
+  .support { scroll-margin-top: 70px; }
+  .support-card {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 40px;
+    padding: 32px; border-radius: 26px; border: 1px solid rgba(var(--mint-rgb), 0.18);
+    background: linear-gradient(135deg, rgba(var(--mint-rgb), 0.09), rgba(var(--mint-rgb), 0.02));
+  }
+  .support-text { flex: 1 1 420px; max-width: 620px; }
+  .support-card h3 { font-size: 24px; line-height: 1.2; margin-top: 8px; text-wrap: balance; }
+  .support-card .lead { color: var(--muted); margin-top: 10px; }
+  .support-actions { flex: none; display: flex; flex-direction: column; align-items: flex-start; }
+  .fine { font-size: 13px; color: var(--faint); margin-top: 10px; }
+  .final + .support { padding-top: 0; }
+  .support + .contact { padding-top: 14px; }
 
   .faq { display: grid; gap: 10px; max-width: 760px; }
   details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 0 20px; }
@@ -457,6 +476,7 @@
 
   @media (max-width: 960px) {
     .features { grid-template-columns: repeat(2, 1fr); }
+    .support-card { padding: 24px; }
     .blocked { grid-template-columns: 1fr; padding: 24px; }
     .agents { grid-template-columns: 1fr; }
   }
@@ -469,6 +489,7 @@
   }
   @media (max-width: 520px) {
     .features { grid-template-columns: 1fr; }
+    .support-link .label { display: none; }
     .lang button { padding: 5px 8px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -497,6 +518,10 @@
       Nimbo
     </a>
     <div class="top-actions">
+      <a class="support-link" href="#apoiar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+        <span class="label"><span lang="pt">Apoiar</span><span lang="en">Support</span></span>
+      </a>
       <div class="lang" role="group" aria-label="Idioma / Language">
         <button type="button" data-set-lang="pt" aria-pressed="false">PT</button>
         <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
@@ -819,6 +844,22 @@
         <span lang="pt">Baixar para Mac</span><span lang="en">Download for Mac</span>
       </a>
       <p class="meta js-meta" data-pending><span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version"></span><span class="dot">·</span><span class="js-size"></span></p>
+    </div>
+  </section>
+  <section class="wrap support" id="apoiar">
+    <div class="support-card">
+      <div class="support-text">
+        <p class="eyebrow"><span lang="pt">Apoie o Nimbo</span><span lang="en">Support Nimbo</span></p>
+        <h3><span lang="pt">O Nimbo é gratuito. Se ele faz parte do seu dia, considere apoiar.</span><span lang="en">Nimbo is free. If it's part of your day, consider supporting it.</span></h3>
+        <p class="lead"><span lang="pt">Qualquer valor ajuda a continuar melhorando o app. Sem assinatura e sem cadastro.</span><span lang="en">Any amount helps keep the app improving. No subscription, no sign-up.</span></p>
+      </div>
+      <div class="support-actions">
+        <a class="btn-ghost" href="https://ko-fi.com/nimbonotch" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5V5M12 3.5V5"/></svg>
+          <span lang="pt">Apoiar no Ko-fi</span><span lang="en">Support on Ko-fi</span>
+        </a>
+        <p class="fine"><span lang="pt">Pagamento pelo PayPal.</span><span lang="en">Paid through PayPal.</span></p>
+      </div>
     </div>
   </section>
   <section class="wrap contact" id="contato">
