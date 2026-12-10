@@ -75,8 +75,9 @@ final class PanelController {
                                        expandedWidth: model.appearance.expandedWidth,
                                        expandedHeight: model.appearance.expandedHeight,
                                        island: model.appearance.notchStyle == .island
-                                           ? (model.appearance.islandWidth, model.appearance.islandHeight,
-                                              model.appearance.topOffset)
+                                           ? (width: CGFloat(model.appearance.islandWidth),
+                                              height: CGFloat(model.appearance.islandHeight),
+                                              topOffset: model.appearance.topOffset)
                                            : nil)
         render(width: model.targetWidth, height: model.targetHeight)
     }
