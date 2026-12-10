@@ -5,6 +5,8 @@ import NimboCore
 /// "M" na testa, olhos grandes verde-amarelados, nariz rosado, focinho e queixo brancos e bigodes
 /// compridos. A cor do tema vai na coleira e nos efeitos. Mesmos humores, cutucada e olhar dos
 /// outros; desenhado em código num espaço de 100 × 100, sem imagens externas.
+/// Tom sóbrio: olhos amendoados e calmos, um sorriso discreto e movimentos contidos. Nada de
+/// coração nem boca aberta; o concluído é um selo de visto.
 struct ZenRenderer {
     let mood: MascotMood
     let t: Double
@@ -52,7 +54,7 @@ struct ZenRenderer {
     // MARK: Movimento
 
     private var headOffset: CGSize {
-        if poked { return CGSize(width: 0, height: 2.5) }
+        if poked { return CGSize(width: 0, height: 1.5) }
         switch mood {
         case .idle: return CGSize(width: 0, height: sin(t * 1.8) * 1)
         case .sleeping: return CGSize(width: 0, height: 3 + sin(t * 0.9) * 0.8)
@@ -60,23 +62,23 @@ struct ZenRenderer {
         case .typing: return CGSize(width: 0, height: abs(sin(t * 10)) * -0.8)
         case .juggling: return CGSize(width: sin(t * 3) * 1.2, height: 0)
         case .compacting: return .zero
-        case .attention: return CGSize(width: 0, height: -abs(sin(t * 7)) * 1.5)
-        case .error: return CGSize(width: 0, height: 2.5)
-        case .happy: return CGSize(width: 0, height: -abs(sin(t * 4.5)) * 3)
+        case .attention: return CGSize(width: 0, height: -abs(sin(t * 7)) * 0.8)
+        case .error: return CGSize(width: 0, height: 2)
+        case .happy: return CGSize(width: 0, height: -abs(sin(t * 3)) * 1.2)
         }
     }
 
     /// O gato inclina a cabeça, curioso, enquanto pensa.
     private var headTilt: Double {
         switch mood {
-        case .thinking: return -7 + sin(t * 1.2) * 2
-        case .idle: return sin(t * 0.7) * 1.5
+        case .thinking: return -4 + sin(t * 1.2) * 1
+        case .idle: return sin(t * 0.7) * 0.8
         default: return 0
         }
     }
 
     private var headSquash: CGSize {
-        if poked { return CGSize(width: 1.06, height: 0.93) }
+        if poked { return CGSize(width: 1.03, height: 0.97) }
         if mood == .compacting {
             let s = (sin(t * 3.2) + 1) / 2
             return CGSize(width: 1 - 0.08 * s, height: 1 + 0.04 * s)
@@ -88,7 +90,7 @@ struct ZenRenderer {
 
     /// Orelhas: em pé no alerta, de lado no erro, um pouco caídas dormindo.
     private func drawEars(_ c: inout GraphicsContext) {
-        let flatten: Double = isError ? 7 : mood == .sleeping ? 3 : 0
+        let flatten: Double = isError ? 7 : poked ? 3 : mood == .sleeping ? 3 : 0
         let perk: Double = mood == .attention ? -3 : 0
         let twitch = mood == .idle && fmod(t, 7) < 0.25 ? 2.0 : 0
         for side in [-1.0, 1.0] {
@@ -163,48 +165,88 @@ struct ZenRenderer {
         let gaze = CGVector(dx: look.dx * 2, dy: look.dy * 1.6 + (mood == .thinking ? -2.2 : mood == .typing ? 1.6 : 0))
         let left = CGPoint(x: 39, y: 52), right = CGPoint(x: 61, y: 52)
 
+        // Cutucado, só fecha os olhos por um instante, sem careta.
         if poked {
-            squint(&c, left, side: -1); squint(&c, right, side: 1)
+            closed(&c, left); closed(&c, right)
             return
         }
         switch mood {
         case .sleeping:
             closed(&c, left); closed(&c, right)
         case .happy:
-            smile(&c, left); smile(&c, right)
+            // Contente: pálpebra leve em cima e a de baixo um pouco erguida, o sorriso nos olhos.
+            eye(&c, left, gaze: .zero, lid: 0.18, lowerLid: 0.14); eye(&c, right, gaze: .zero, lid: 0.18, lowerLid: 0.14)
         case .error:
-            eye(&c, left, gaze: gaze, lid: 0.5, pupil: 1.8); eye(&c, right, gaze: gaze, lid: 0.5, pupil: 1.8)
+            eye(&c, left, gaze: gaze, lid: 0.55, pupil: 1.8); eye(&c, right, gaze: gaze, lid: 0.55, pupil: 1.8)
         case .attention:
-            eye(&c, left, gaze: gaze, pupil: 5.5, round: true); eye(&c, right, gaze: gaze, pupil: 5.5, round: true)
+            // Alerta: pálpebras levantadas e a fenda um pouco mais larga, sem olhar de susto.
+            eye(&c, left, gaze: gaze, lid: 0, pupil: 3.4); eye(&c, right, gaze: gaze, lid: 0, pupil: 3.4)
         case .typing:
-            eye(&c, left, gaze: gaze, lid: 0.3); eye(&c, right, gaze: gaze, lid: 0.3)
+            eye(&c, left, gaze: gaze, lid: 0.38); eye(&c, right, gaze: gaze, lid: 0.38)
         default:
             // Piscada lenta de gato: um "eu confio em você" de vez em quando.
             let phase = fmod(t, 4.2)
-            let lid = phase > 4.05 ? 1 : 0.0
+            let lid = phase > 4.05 ? 1 : Self.restingLid
             eye(&c, left, gaze: gaze, lid: lid); eye(&c, right, gaze: gaze, lid: lid)
         }
     }
 
-    /// Olho aberto: íris verde-amarelada, pupila em fenda (ou redonda, assustada) e um brilho.
+    /// Pálpebra em repouso: o olhar calmo, um pouco baixo, de gato adulto.
+    private static let restingLid = 0.22
+
+    /// Olho amendoado: íris verde-amarelada, pupila em fenda e um brilho pequeno. A pálpebra
+    /// desce reta, com uma linha firme, para o olhar ficar sereno em vez de arregalado.
     private func eye(_ c: inout GraphicsContext, _ center: CGPoint, gaze: CGVector, lid: Double = 0,
-                     pupil: CGFloat = 2.4, round: Bool = false) {
-        let w: CGFloat = 13, h: CGFloat = 13.5
-        let rect = CGRect(x: center.x - w / 2, y: center.y - h / 2, width: w, height: h)
+                     lowerLid: Double = 0, pupil: CGFloat = 2.4) {
+        let w: CGFloat = 13, h: CGFloat = 11
         if lid >= 1 { closed(&c, center); return }
+        let outline = almond(center: center, width: w, height: h)
         var eye = c
-        eye.clip(to: Path(ellipseIn: rect))
-        eye.fill(Path(ellipseIn: rect), with: .color(isError ? Color(white: 0.7) : Self.iris))
+        eye.clip(to: outline)
+        eye.fill(outline, with: .color(isError ? Color(white: 0.7) : Self.iris))
         let p = CGPoint(x: center.x + gaze.dx, y: center.y + gaze.dy)
-        let pupilRect = round
-            ? CGRect(x: p.x - pupil / 2, y: p.y - pupil / 2, width: pupil, height: pupil)
-            : CGRect(x: p.x - pupil / 2, y: p.y - 5, width: pupil, height: 10)
+        let pupilRect = CGRect(x: p.x - pupil / 2, y: p.y - 4.5, width: pupil, height: 9)
         eye.fill(Path(roundedRect: pupilRect, cornerRadius: pupil / 2), with: .color(Self.ink))
-        eye.fill(Path(ellipseIn: CGRect(x: p.x + 1.2, y: p.y - 4, width: 2.6, height: 2.6)), with: .color(.white.opacity(0.9)))
+        eye.fill(Path(ellipseIn: CGRect(x: p.x + 1.1, y: p.y - 3.2, width: 1.8, height: 1.8)), with: .color(.white.opacity(0.8)))
+        let top = center.y - h / 2
         if lid > 0 {
-            eye.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: w, height: h * lid)), with: .color(fur))
+            let edge = top + h * lid
+            eye.fill(Path(CGRect(x: center.x - w / 2, y: top, width: w, height: h * lid)), with: .color(fur))
+            var line = Path()
+            line.move(to: CGPoint(x: center.x - w / 2, y: edge))
+            line.addLine(to: CGPoint(x: center.x + w / 2, y: edge))
+            eye.stroke(line, with: .color(Self.ink.opacity(0.9)), lineWidth: 1.3)
         }
-        c.stroke(Path(ellipseIn: rect), with: .color(Self.ink.opacity(0.85)), lineWidth: 1.2)
+        if lowerLid > 0 {
+            // Bochecha erguida: a borda de baixo sobe em arco, como quem sorri com os olhos.
+            let bottom = center.y + h / 2, rise = h * lowerLid
+            var cheek = Path()
+            cheek.move(to: CGPoint(x: center.x - w / 2, y: bottom))
+            cheek.addLine(to: CGPoint(x: center.x - w / 2, y: center.y + h * 0.1))
+            cheek.addQuadCurve(to: CGPoint(x: center.x + w / 2, y: center.y + h * 0.1),
+                               control: CGPoint(x: center.x, y: bottom - rise * 2.2))
+            cheek.addLine(to: CGPoint(x: center.x + w / 2, y: bottom))
+            cheek.closeSubpath()
+            eye.fill(cheek, with: .color(fur))
+            var edge = Path()
+            edge.move(to: CGPoint(x: center.x - w * 0.42, y: center.y + h * 0.22))
+            edge.addQuadCurve(to: CGPoint(x: center.x + w * 0.42, y: center.y + h * 0.22),
+                              control: CGPoint(x: center.x, y: bottom - rise * 2.2))
+            eye.stroke(edge, with: .color(Self.ink.opacity(0.7)), lineWidth: 1)
+        }
+        c.stroke(outline, with: .color(Self.ink.opacity(0.85)), lineWidth: 1.2)
+    }
+
+    /// Contorno amendoado, com as pontas levemente afinadas.
+    private func almond(center p: CGPoint, width w: CGFloat, height h: CGFloat) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: p.x - w / 2, y: p.y))
+        path.addCurve(to: CGPoint(x: p.x + w / 2, y: p.y),
+                      control1: CGPoint(x: p.x - w * 0.3, y: p.y - h * 0.68), control2: CGPoint(x: p.x + w * 0.3, y: p.y - h * 0.68))
+        path.addCurve(to: CGPoint(x: p.x - w / 2, y: p.y),
+                      control1: CGPoint(x: p.x + w * 0.3, y: p.y + h * 0.68), control2: CGPoint(x: p.x - w * 0.3, y: p.y + h * 0.68))
+        path.closeSubpath()
+        return path
     }
 
     private func closed(_ c: inout GraphicsContext, _ p: CGPoint) {
@@ -214,23 +256,7 @@ struct ZenRenderer {
         c.stroke(path, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
     }
 
-    private func smile(_ c: inout GraphicsContext, _ p: CGPoint) {
-        var path = Path()
-        path.move(to: CGPoint(x: p.x - 5.5, y: p.y + 2))
-        path.addQuadCurve(to: CGPoint(x: p.x + 5.5, y: p.y + 2), control: CGPoint(x: p.x, y: p.y - 5))
-        c.stroke(path, with: .color(Self.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-    }
-
-    /// Olhos apertados de susto ao ser cutucado: > <.
-    private func squint(_ c: inout GraphicsContext, _ p: CGPoint, side: Double) {
-        var path = Path()
-        path.move(to: CGPoint(x: p.x - 4.5 * side, y: p.y - 4))
-        path.addLine(to: CGPoint(x: p.x + 4 * side, y: p.y))
-        path.addLine(to: CGPoint(x: p.x - 4.5 * side, y: p.y + 4))
-        c.stroke(path, with: .color(Self.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-    }
-
-    /// Nariz rosado, boca em "w" e bigodes compridos.
+    /// Nariz rosado, boca discreta com um leve sorriso e bigodes compridos.
     private func drawFace(_ c: inout GraphicsContext) {
         var nose = Path()
         nose.move(to: CGPoint(x: 46.5, y: 61.5))
@@ -239,18 +265,16 @@ struct ZenRenderer {
         nose.addQuadCurve(to: CGPoint(x: 46.5, y: 61.5), control: CGPoint(x: 47, y: 64))
         c.fill(nose, with: .color(Self.nose))
 
+        // Boca fechada: o "w" de gato bem raso, com as pontas um pouco para cima. No concluído o
+        // sorriso sobe só um pouco mais; no erro, fica reta.
+        let lift: CGFloat = isError ? 0 : mood == .happy ? 0.9 : 0.45
         var mouth = Path()
         mouth.move(to: CGPoint(x: 50, y: 65.5))
-        mouth.addLine(to: CGPoint(x: 50, y: 67.5))
-        let open = mood == .happy || mood == .attention
-        mouth.move(to: CGPoint(x: 45.5, y: 68))
-        mouth.addQuadCurve(to: CGPoint(x: 50, y: 67.5), control: CGPoint(x: 48, y: 70))
-        mouth.addQuadCurve(to: CGPoint(x: 54.5, y: 68), control: CGPoint(x: 52, y: 70))
-        c.stroke(mouth, with: .color(Self.ink.opacity(0.75)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-        if open {
-            c.fill(Path(ellipseIn: CGRect(x: 47.8, y: 68.6, width: 4.4, height: mood == .attention ? 4 : 3)),
-                   with: .color(Color(red: 0.6, green: 0.3, blue: 0.32)))
-        }
+        mouth.addLine(to: CGPoint(x: 50, y: 67.2))
+        mouth.move(to: CGPoint(x: 46.6, y: 67.6 - lift))
+        mouth.addQuadCurve(to: CGPoint(x: 50, y: 67.2), control: CGPoint(x: 48.2, y: 68.6))
+        mouth.addQuadCurve(to: CGPoint(x: 53.4, y: 67.6 - lift), control: CGPoint(x: 51.8, y: 68.6))
+        c.stroke(mouth, with: .color(Self.ink.opacity(0.7)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
 
         // Bigodes: mexem um pouco ao respirar.
         let sway = sin(t * 1.8) * 0.8
@@ -272,7 +296,7 @@ struct ZenRenderer {
         collar.move(to: CGPoint(x: 31, y: 77))
         collar.addQuadCurve(to: CGPoint(x: 69, y: 77), control: CGPoint(x: 50, y: 85))
         c.stroke(collar, with: .color(glow.opacity(isError ? 0.4 : 1)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-        let swing = sin(t * 2) * (mood == .happy ? 1.5 : 0.4)
+        let swing = sin(t * 2) * (mood == .happy ? 0.6 : 0.3)
         c.fill(Path(ellipseIn: CGRect(x: 47.2 + swing, y: 81, width: 5.6, height: 5.6)),
                with: .color(Color(red: 0.95, green: 0.8, blue: 0.4)))
     }
@@ -280,7 +304,7 @@ struct ZenRenderer {
     // MARK: Efeitos ao redor
 
     private func drawShadow(_ c: inout GraphicsContext) {
-        let lift = mood == .happy ? abs(sin(t * 4.5)) : 0
+        let lift = mood == .happy ? abs(sin(t * 3)) * 0.4 : 0
         let w = 54 - lift * 8
         c.fill(Path(ellipseIn: CGRect(x: 50 - w / 2, y: 90, width: w, height: 4)),
                with: .color(glow.opacity(isError ? 0.12 : 0.26 - lift * 0.08)))
@@ -297,7 +321,7 @@ struct ZenRenderer {
         case .juggling(let count): drawYarn(&c, count: count, front: true)
         case .attention: drawBadge(&c)
         case .error: drawWarning(&c)
-        case .happy: drawHeart(&c)
+        case .happy: drawCheck(&c)
         case .sleeping: drawZs(&c)
         case .compacting: drawChevrons(&c)
         case .idle: break
@@ -380,19 +404,19 @@ struct ZenRenderer {
         c.fill(Path(ellipseIn: CGRect(x: 83, y: 17, width: 2, height: 2)), with: .color(tint))
     }
 
-    /// Concluído: um coraçãozinho que pulsa.
-    private func drawHeart(_ c: inout GraphicsContext) {
-        let pulse = 1 + (sin(t * 4) + 1) / 2 * 0.15
-        var heart = Path()
-        heart.move(to: CGPoint(x: 0, y: 3.5))
-        heart.addCurve(to: CGPoint(x: -5, y: -2), control1: CGPoint(x: -3, y: 1), control2: CGPoint(x: -5.5, y: 0.5))
-        heart.addCurve(to: CGPoint(x: 0, y: -2.5), control1: CGPoint(x: -4.5, y: -5.5), control2: CGPoint(x: -1, y: -5))
-        heart.addCurve(to: CGPoint(x: 5, y: -2), control1: CGPoint(x: 1, y: -5), control2: CGPoint(x: 4.5, y: -5.5))
-        heart.addCurve(to: CGPoint(x: 0, y: 3.5), control1: CGPoint(x: 5.5, y: 0.5), control2: CGPoint(x: 3, y: 1))
-        var layer = c
-        layer.translateBy(x: 84, y: 17)
-        layer.scaleBy(x: 1.5 * pulse, y: 1.5 * pulse)
-        layer.fill(heart, with: .color(glow))
+    /// Concluído: um selo de visto na cor do tema, com um halo que respira devagar.
+    private func drawCheck(_ c: inout GraphicsContext) {
+        let breath = (sin(t * 2.2) + 1) / 2
+        let center = CGPoint(x: 84, y: 16)
+        let halo = 9 + breath * 1.5
+        c.fill(Path(ellipseIn: CGRect(x: center.x - halo, y: center.y - halo, width: halo * 2, height: halo * 2)),
+               with: .color(glow.opacity(0.14)))
+        c.fill(Path(ellipseIn: CGRect(x: center.x - 7, y: center.y - 7, width: 14, height: 14)), with: .color(glow))
+        var check = Path()
+        check.move(to: CGPoint(x: center.x - 3.4, y: center.y + 0.2))
+        check.addLine(to: CGPoint(x: center.x - 0.9, y: center.y + 2.7))
+        check.addLine(to: CGPoint(x: center.x + 3.6, y: center.y - 2.6))
+        c.stroke(check, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
     }
 
     private func drawZs(_ c: inout GraphicsContext) {

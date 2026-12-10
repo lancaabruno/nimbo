@@ -73,7 +73,12 @@ final class PanelController {
         model.geometry = NotchGeometry(screenWidth: screen.frame.width, cameraWidth: cameraWidth,
                                        cameraHeight: screen.safeAreaInsets.top, screenHeight: screen.frame.height,
                                        expandedWidth: model.appearance.expandedWidth,
-                                       expandedHeight: model.appearance.expandedHeight)
+                                       expandedHeight: model.appearance.expandedHeight,
+                                       island: model.appearance.notchStyle == .island
+                                           ? (width: CGFloat(model.appearance.islandWidth),
+                                              height: CGFloat(model.appearance.islandHeight),
+                                              topOffset: model.appearance.topOffset)
+                                           : nil)
         render(width: model.targetWidth, height: model.targetHeight)
     }
 
@@ -116,9 +121,19 @@ final class PanelController {
         guard let screen = targetScreen else { return }
         model.presentationWidth = width
         model.presentationHeight = height
-        panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height,
-                              width: width, height: height), display: false)
+        panel.setFrame(frame(on: screen, width: width, height: height), display: false)
         checkFullscreenPointer()
+    }
+
+    /// A ilha flutua um pouco abaixo do topo, no ponto escolhido em Aparência; a janela inclui
+    /// esse vão para o mouse no topo da tela ainda abrir o Nimbo. A notch fica no centro do topo.
+    private func frame(on screen: NSScreen, width: CGFloat, height: CGFloat) -> NSRect {
+        let appearance = model.appearance
+        let island = appearance.notchStyle == .island
+        return NotchPlacement.frame(in: screen.frame, width: width, height: height,
+                                    topOffset: appearance.topOffset,
+                                    collapsedWidth: model.collapsedWidth, collapsedHeight: model.geometry.headerHeight,
+                                    horizontal: island ? appearance.islandHorizontal : NotchPlacement.defaultHorizontal)
     }
 
     private func animateExpansion() {
@@ -136,10 +151,12 @@ final class PanelController {
         let width = model.targetWidth
         let height = model.targetHeight
         // Slightly different responses give the silhouette a gentle, anchored wobble.
+        // The island uses a livelier spring, like the Dynamic Island.
+        let springs = model.appearance.notchStyle.springs
         widthSpring = NotchSpring(from: model.presentationWidth, to: width, initialVelocity: widthVelocity,
-                                  damping: 12.5, frequency: 11)
+                                  damping: springs.width.damping, frequency: springs.width.frequency)
         heightSpring = NotchSpring(from: model.presentationHeight, to: height, initialVelocity: heightVelocity,
-                                   damping: 12, frequency: 10)
+                                   damping: springs.height.damping, frequency: springs.height.frequency)
         animationStart = now
         animationDuration = model.isExpanded ? NotchSpring.expansionDuration : NotchSpring.collapseDuration
         model.isAnimating = true
@@ -157,8 +174,10 @@ final class PanelController {
             render(width: widthSpring.to, height: heightSpring.to)
             stopAnimation()
         } else {
-            render(width: max(model.geometry.collapsedWidth, widthSpring.value(at: elapsed)),
-                   height: max(model.geometry.headerHeight, heightSpring.value(at: elapsed)))
+            // The notch never shrinks past the camera; the island may squeeze a little before settling.
+            let undershoot = model.appearance.notchStyle.collapseUndershoot
+            render(width: max(model.geometry.collapsedWidth * undershoot, widthSpring.value(at: elapsed)),
+                   height: max(model.geometry.headerHeight * undershoot, heightSpring.value(at: elapsed)))
         }
     }
 
@@ -206,11 +225,8 @@ final class PanelController {
 
     private func checkFullscreenPointer() {
         guard isPresented, model.isFullscreen, let screen = targetScreen else { return }
-        let hotspot = model.isExpanded ? panel.frame : NSRect(
-            x: screen.frame.midX - model.collapsedWidth / 2,
-            y: screen.frame.maxY - model.geometry.headerHeight,
-            width: model.collapsedWidth, height: model.geometry.headerHeight
-        )
+        let hotspot = model.isExpanded ? panel.frame
+            : frame(on: screen, width: model.collapsedWidth, height: model.geometry.headerHeight)
         let inside = hotspot.contains(NSEvent.mouseLocation)
         guard pointerInside != inside else { return }
         pointerInside = inside

@@ -308,6 +308,41 @@ private struct AppearanceSettingsView: View {
 
     var body: some View {
         Form {
+            Section(L10n.t("Formato", "Shape")) {
+                Picker(L10n.t("Estilo", "Style"), selection: $settings.notchStyle) {
+                    Text("Notch").tag(NotchStyle.notch)
+                    Text("Dynamic Island").tag(NotchStyle.island)
+                }
+                .pickerStyle(.segmented)
+                if settings.notchStyle == .island {
+                    slider(L10n.t("Largura da ilha", "Island width"), value: $settings.islandWidth,
+                           range: NotchGeometry.islandWidthRange) { "\(Int($0.rounded())) pt" }
+                    slider(L10n.t("Altura da ilha", "Island height"), value: $settings.islandHeight,
+                           range: NotchGeometry.islandHeightRange) { "\(Int($0.rounded())) pt" }
+                    Button(L10n.t("Tamanho padrão da ilha (160 × 28)", "Default island size (160 × 28)")) { settings.restoreIslandSize() }
+                    slider(L10n.t("Posição horizontal", "Horizontal position"), value: $settings.islandHorizontal, range: 0...1) {
+                        abs($0 - 0.5) < 0.005 ? L10n.t("Centro", "Center")
+                            : $0 < 0.5 ? L10n.t("\(Int(((0.5 - $0) * 200).rounded()))% à esq.", "\(Int(((0.5 - $0) * 200).rounded()))% left")
+                            : L10n.t("\(Int((($0 - 0.5) * 200).rounded()))% à dir.", "\(Int((($0 - 0.5) * 200).rounded()))% right")
+                    }
+                    // Do topo (3 pt abaixo da borda) até a ilha encostar embaixo, na tela do Nimbo.
+                    let highest = NotchPlacement.minTopOffset
+                    let lowest = max(highest + 1,
+                                     Double(NimboDisplay.target?.frame.height ?? 1080) - settings.islandHeight)
+                    slider(L10n.t("Posição vertical", "Vertical position"), value: $settings.islandTopOffset, range: highest...lowest) {
+                        $0 < highest + 0.5 ? L10n.t("Topo", "Top")
+                            : $0 > lowest - 0.5 ? L10n.t("Base", "Bottom")
+                            : L10n.t("\(Int($0.rounded())) pt do topo", "\(Int($0.rounded())) pt from top")
+                    }
+                    Button(L10n.t("Posição padrão (centro do topo)", "Default position (top center)")) { settings.restoreIslandPosition() }
+                }
+                Text(settings.notchStyle == .island
+                     ? L10n.t("Uma ilha em cápsula flutua logo abaixo do topo e se abre com uma mola mais viva, como no iPhone. O tamanho vale para a ilha recolhida; ela cresce quando há música, foco ou avisos, e nunca fica menor que a câmera.",
+                              "A capsule-shaped island floats just below the top and opens with a livelier spring, like on iPhone. The size applies to the collapsed island; it grows for music, focus or alerts, and never gets smaller than the camera.")
+                     : L10n.t("A silhueta preta se une à câmera, com ombros no topo da tela.",
+                              "The black silhouette joins the camera, with shoulders at the top of the screen."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section(L10n.t("Tema", "Theme")) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.t("Cor de destaque", "Accent color"))

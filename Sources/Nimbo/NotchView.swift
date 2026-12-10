@@ -4,22 +4,36 @@ import NimboCore
 import NimboMixer
 
 struct NotchShape: Shape {
+    var style: NotchStyle = .notch
+    /// Revelação do painel (0 recolhida, 1 aberta); a ilha deixa de ser cápsula conforme abre.
+    var progress: Double = 0
+
     func path(in rect: CGRect) -> Path {
+        if style == .island {
+            // Cápsula recolhida; aberta, os cantos contínuos das janelas do macOS.
+            let radius = NotchStyle.islandCornerRadius(width: rect.width, height: rect.height, progress: progress)
+            return Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+        }
+        // Corpo com os cantos de baixo iguais aos das janelas do macOS (contínuos), e os ombros
+        // côncavos no topo, que unem a silhueta à borda da tela.
         let shoulder: CGFloat = 10
-        let radius: CGFloat = min(25, rect.height * 0.48)
         let w = rect.width, h = rect.height
-        var p = Path()
-        p.move(to: .zero)
-        p.addLine(to: CGPoint(x: w, y: 0))
-        p.addQuadCurve(to: CGPoint(x: w - shoulder, y: shoulder), control: CGPoint(x: w - shoulder, y: 0))
-        p.addLine(to: CGPoint(x: w - shoulder, y: h - radius))
-        p.addQuadCurve(to: CGPoint(x: w - shoulder - radius, y: h), control: CGPoint(x: w - shoulder, y: h))
-        p.addLine(to: CGPoint(x: shoulder + radius, y: h))
-        p.addQuadCurve(to: CGPoint(x: shoulder, y: h - radius), control: CGPoint(x: shoulder, y: h))
-        p.addLine(to: CGPoint(x: shoulder, y: shoulder))
-        p.addQuadCurve(to: .zero, control: CGPoint(x: shoulder, y: 0))
-        p.closeSubpath()
-        return p
+        let radius = NotchStyle.notchCornerRadius(height: h)
+        let body = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
+            .path(in: CGRect(x: shoulder, y: 0, width: max(0, w - shoulder * 2), height: h))
+        var shoulders = Path()
+        shoulders.move(to: .zero)
+        shoulders.addLine(to: CGPoint(x: shoulder + 1, y: 0))
+        shoulders.addLine(to: CGPoint(x: shoulder + 1, y: shoulder))
+        shoulders.addLine(to: CGPoint(x: shoulder, y: shoulder))
+        shoulders.addQuadCurve(to: .zero, control: CGPoint(x: shoulder, y: 0))
+        shoulders.closeSubpath()
+        shoulders.move(to: CGPoint(x: w, y: 0))
+        shoulders.addQuadCurve(to: CGPoint(x: w - shoulder, y: shoulder), control: CGPoint(x: w - shoulder, y: 0))
+        shoulders.addLine(to: CGPoint(x: w - shoulder - 1, y: shoulder))
+        shoulders.addLine(to: CGPoint(x: w - shoulder - 1, y: 0))
+        shoulders.closeSubpath()
+        return body.union(shoulders)
     }
 }
 
@@ -27,7 +41,10 @@ struct NotchView: View {
     @Bindable var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Namespace private var tabNamespace
 
+    private var style: NotchStyle { model.appearance.notchStyle }
+    private var shape: NotchShape { NotchShape(style: style, progress: model.revealProgress) }
     private var surfaceOpacity: Double { reduceTransparency ? 1 : model.backgroundOpacity }
     private var compact: Bool { model.geometry.expandedWidth < 520 }
     private var contentViewportHeight: CGFloat { max(1, model.geometry.bodyHeight - 100) }
@@ -70,8 +87,14 @@ struct NotchView: View {
                 VStack(spacing: 10) {
                     tabs
                     ScrollView(.vertical) {
-                        page.frame(width: model.geometry.expandedWidth - 48,
-                                   height: max(contentMinimumHeight, contentViewportHeight))
+                        ZStack(alignment: .topLeading) {
+                            page
+                                .frame(width: model.geometry.expandedWidth - 48,
+                                       height: max(contentMinimumHeight, contentViewportHeight))
+                                .id(model.tab)
+                                .transition(model.tabTransition.transition(reduceMotion: reduceMotion))
+                        }
+                        .coordinateSpace(.named(tabPageSpace))
                     }
                     .frame(height: contentViewportHeight)
                     // Espaço para as alças de redimensionar nos cantos.
@@ -90,17 +113,21 @@ struct NotchView: View {
         .id(model.preferences.language)
         .environment(\.locale, model.preferences.language.locale)
         .frame(width: model.presentationWidth, height: model.presentationHeight, alignment: .top)
-        .background(NotchShape().fill(.black.opacity(surfaceOpacity)))
+        .background(shape.fill(.black.opacity(surfaceOpacity)))
         .background { glassSurface }
-        .clipShape(NotchShape())
-        .overlay(NotchShape().stroke(model.isDropTargeted ? Palette.accent : .clear, lineWidth: 1))
+        .clipShape(shape)
+        .overlay(shape.stroke(model.isDropTargeted ? Palette.accent : .clear, lineWidth: 1))
         .overlay(alignment: .bottom) { resizeCorners }
-        .contentShape(NotchShape())
+        .contentShape(shape)
         .environment(\.panelSurfaceOpacity, surfaceOpacity)
         .opacity(model.visibility)
         .foregroundStyle(.white)
         .font(.system(size: 12, design: .rounded))
         .preferredColorScheme(.dark)
+        // A ilha flutua abaixo do topo. O vão continua sensível ao mouse, para encostar no topo
+        // da tela abrir o Nimbo como na notch.
+        .padding(.top, model.appearance.hoverBand)
+        .contentShape(style == .island ? AnyShape(Rectangle()) : AnyShape(shape))
         .onHover { if !model.isFullscreen { model.hover($0) } }
         .onDrop(of: [UTType.fileURL.identifier], isTargeted: $model.isDropTargeted) { providers in
             model.tab = .files
@@ -127,7 +154,8 @@ struct NotchView: View {
                 Spacer()
                 ResizeCorner(model: model, horizontalSign: 1)
             }
-            .padding(.horizontal, 13)
+            // Na notch as alças desviam dos ombros; na ilha ficam junto da borda.
+            .padding(.horizontal, style == .island ? 3 : 13)
             .padding(.bottom, 3)
             .transition(.opacity)
         }
@@ -139,7 +167,7 @@ struct NotchView: View {
         #if compiler(>=6.2)
         if #available(macOS 26, *), model.appearance.expandedGlass, !reduceTransparency, model.revealProgress > 0.01 {
             Color.clear
-                .glassEffect(.regular, in: NotchShape())
+                .glassEffect(.regular, in: shape)
                 .opacity(model.revealProgress)
         }
         #endif
@@ -177,6 +205,7 @@ struct NotchView: View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 activityGlyph
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.setIslandContent(leading: $0) }
                 mascotBesideActivity
                 Text(model.isNimbus ? "nimbus" : "nimbo").font(.system(size: 14, weight: .semibold, design: .rounded))
                     .lineLimit(1)
@@ -192,12 +221,15 @@ struct NotchView: View {
                     statusSymbols
                     trailingContent(at: context.date)
                 }
+                // Na ilha, o tamanho natural do conteúdo (sem cortar) define a largura recolhida.
+                .fixedSize(horizontal: style == .island, vertical: false)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.setIslandContent(trailing: $0) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.t("Bateria: \(model.power.label)\(model.power.isCharging ? ", carregando" : "")", "Battery: \(model.power.label)\(model.power.isCharging ? ", charging" : "")"))
         }
-        .padding(.horizontal, 22 + 8 * model.revealProgress)
+        .padding(.horizontal, (style == .island ? NotchGeometry.islandHorizontalPadding : 22) + 8 * model.revealProgress)
         .frame(width: model.presentationWidth)
         .frame(height: model.headerRowHeight)
         .contentShape(Rectangle())
@@ -368,7 +400,7 @@ struct NotchView: View {
     private var tabs: some View {
         HStack(spacing: 4) {
             ForEach(model.visibleTabs, id: \.self) { tab in
-                Button { model.tab = tab } label: {
+                Button { model.select(tab) } label: {
                     Group {
                         if compact { Text(tab.title) }
                         else { Label(tab.title, systemImage: tab.symbol) }
@@ -376,8 +408,13 @@ struct NotchView: View {
                         .font(.system(size: compact ? 11 : 12, weight: .medium))
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
-                        .background(model.tab == tab ? Color(white: 0.15).opacity(surfaceOpacity) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 9))
+                        .background {
+                            // A seleção desliza de uma aba para a outra.
+                            if model.tab == tab {
+                                RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.15).opacity(surfaceOpacity))
+                                    .matchedGeometryEffect(id: "tabSelection", in: tabNamespace)
+                            }
+                        }
                         .foregroundStyle(model.tab == tab ? .white : Palette.muted)
                 }
                 .buttonStyle(.plain)
@@ -386,7 +423,7 @@ struct NotchView: View {
         }
         .padding(3)
         .panelCard(cornerRadius: 12)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: model.tab)
+        .animation(reduceMotion ? nil : AppModel.tabAnimation, value: model.tab)
     }
 
     private var footer: some View {
