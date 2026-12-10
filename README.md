@@ -49,7 +49,7 @@ O script compila, assina com o "Nimbo Signing" (ad hoc, com aviso, se ele faltar
 
 ### Atualizações
 
-Ajustes → Atualizações (ou Procurar atualizações… na barra de menus) consulta a última release do GitHub, mostra as novidades e, com um clique, baixa o `Nimbo.zip`, confere identificador, versão e assinatura, troca o app no lugar e reabre. Procura sozinho ao abrir e a cada 6 horas (dá para desligar); nunca instala sem você pedir. O repositório é público, então não precisa de login; se o GitHub CLI estiver conectado (`gh auth login`), usa a sessão dele.
+Ajustes → Atualizações (ou Procurar atualizações… na barra de menus) consulta a última release do GitHub, mostra as novidades e, com um clique, baixa o `Nimbo.zip`, confere identificador, versão e assinatura, troca o app no lugar e reabre. Procura sozinho ao abrir e a cada 6 horas (dá para desligar); nunca instala sem você pedir. O repositório é público, então não usa login nenhum. Só instala um app assinado com o mesmo certificado da cópia instalada: uma release com outra assinatura, mesmo com o identificador certo, é recusada. Antes de trocar o certificado (por exemplo, pelo Developer ID da Apple), publique uma versão ainda assinada com o atual que aceite os dois; senão as cópias instaladas recusam a nova.
 
 Para publicar uma versão, na `main` atualizada e sem alterações:
 
@@ -59,7 +59,9 @@ Para publicar uma versão, na `main` atualizada e sem alterações:
 
 Ele roda os testes, compila com essa versão, cria e envia a tag `v0.4.0` e publica a release com o ZIP. A versão do app vem da última tag `vX.Y.Z` (o `Info.plist` só vale antes da primeira) e o número de build, da contagem de commits.
 
-Observação: as releases exigem o certificado "Nimbo Signing" (o `release.sh` não aceita ad hoc). Com a assinatura estável, o macOS mantém as permissões (Acessibilidade, Gravação de Áudio do Sistema, Automação) entre builds e atualizações; quem vem de uma versão assinada ad hoc dá as permissões de novo uma única vez. Guarde um `.p12` do certificado: com outro certificado, todos perdem as permissões de novo.
+Observação: as releases exigem o certificado "Nimbo Signing" (o `release.sh` não aceita ad hoc). Com a assinatura estável, o macOS mantém as permissões (Acessibilidade, Gravação de Áudio do Sistema, Automação) entre builds e atualizações; quem vem de uma versão assinada ad hoc dá as permissões de novo uma única vez. Guarde um `.p12` do certificado num lugar seguro fora deste Mac: com outro certificado, todos perdem as permissões de novo e as atualizações automáticas param de aceitar o app.
+
+Os builds usam o hardened runtime, que impede outros programas de injetar código no Nimbo. Cada acesso protegido que o app usa (Agenda, Automação para Música e Spotify, áudio do Mixer) precisa estar em `Resources/Nimbo.entitlements`: sem a entrada, o macOS nega o acesso sem avisar.
 
 ### Site
 
@@ -91,10 +93,10 @@ swift test
 
 | Pasta | Responsabilidade |
 | --- | --- |
-| `Sources/NimboCore` | Timer, mola de animação, geometria, grade do Resumo, agenda do calendário, prioridade do conteúdo ao vivo, faixa de música, modelos do Open-Meteo, estados dos agentes, HTTP local e hooks |
+| `Sources/NimboCore` | Timer, mola de animação, geometria, grade do Resumo, agenda do calendário, prioridade do conteúdo ao vivo, faixa de música, modelos do Open-Meteo, estados dos agentes, HTTP local e hooks, assinatura de código |
 | `Sources/NimboMixer` | Volume por app: Core Audio Process Taps, saída do sistema e a aba Volume |
 | `Sources/Nimbo` | Painel AppKit, views SwiftUI e serviços locais |
-| `Tests/NimboCoreTests` | Timer, geometria, mola, grade do Resumo, agenda do calendário, prioridade do conteúdo ao vivo, notificações dos players, clima, estados dos agentes, HTTP local e instalação dos hooks |
+| `Tests/NimboCoreTests` | Timer, geometria, mola, grade do Resumo, agenda do calendário, prioridade do conteúdo ao vivo, notificações dos players, clima, estados dos agentes, HTTP local, filtro de pedidos e instalação dos hooks, assinatura das atualizações |
 | `Tests/NimboMixerTests` | Mixer com dependências falsas, processamento do áudio, permissão e textos |
 | `Resources` | Identidade e metadados do app |
 | `scripts` | Compilação do bundle e ícone desenhado em AppKit |
@@ -114,7 +116,7 @@ A animação atualiza o tamanho real da janela a 60 Hz somente durante a transi�
 - A bandeja guarda referências temporárias. Esvazia ao sair; arquivos movidos ou apagados na origem deixam de estar disponíveis.
 - Mostrar a faixa não depende de permissão: os players Apple Music e Spotify publicam título, artista, duração e estado numa notificação pública do macOS, que o Nimbo apenas escuta. O controle da reprodução, a capa e a posição exata dependem da permissão de Automação para cada player. Metadados e comandos são locais; o app não lê conteúdo de outros apps. Players em navegadores não são controlados nesta versão. Se o acesso foi negado, libere Nimbo em Ajustes do Sistema → Privacidade e Segurança → Automação.
 - O volume por app intercepta só os apps que você alterou, por um *process tap* e um dispositivo agregado privado. Sem a permissão Gravação de Áudio do Sistema, nenhum app é interceptado e os ajustes ficam salvos. Libere em Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e Áudio do Sistema.
-- Os agentes falam com o Nimbo por um servidor HTTP que só escuta em `127.0.0.1:48233`. Em Ajustes → Agentes, Conectar adiciona hooks do Nimbo a `~/.claude/settings.json` ou `~/.codex/hooks.json` (uma cópia fica em `.nimbo-backup`), sem mexer nos hooks de outros apps; Desconectar remove só os do Nimbo. Os hooks chamam `~/Library/Application Support/Nimbo/nimbo-hook.sh`, que envia o evento com `curl`. Com o Nimbo fechado o agente segue normalmente. O Codex precisa de `[features] hooks = true` no `~/.codex/config.toml`.
+- Os agentes falam com o Nimbo por um servidor HTTP que só escuta em `127.0.0.1:48233` e só aceita pedidos no formato do script (JSON, `Host` 127.0.0.1, sem `Origin`): um site aberto no navegador não consegue mandar eventos nem abrir cards. Em Ajustes → Agentes, Conectar adiciona hooks do Nimbo a `~/.claude/settings.json` ou `~/.codex/hooks.json` (uma cópia fica em `.nimbo-backup`), sem mexer nos hooks de outros apps; Desconectar remove só os do Nimbo. Os hooks chamam `~/Library/Application Support/Nimbo/nimbo-hook.sh`, que envia o evento com `curl`. Com o Nimbo fechado o agente segue normalmente. O Codex precisa de `[features] hooks = true` no `~/.codex/config.toml`.
 - Não há brilho, Face ID, agente de IA ou histórico de clipboard nesta versão.
 - O executável de desenvolvimento não é notarizado. Assinatura Developer ID e distribuição de releases são etapas futuras.
 

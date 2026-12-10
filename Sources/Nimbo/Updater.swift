@@ -5,6 +5,11 @@ import Observation
 
 /// Atualiza o Nimbo a partir das releases do GitHub: procura, baixa o `Nimbo.zip`, confere a
 /// assinatura e troca o app no lugar, reabrindo em seguida. Nada roda sem a release existir.
+/// Só instala um app assinado pelo mesmo certificado desta cópia: quem publicasse uma release com
+/// outra assinatura (até ad hoc) precisaria também da chave do "Nimbo Signing".
+///
+/// Antes de trocar o certificado (por exemplo, pelo Developer ID da Apple), publique uma versão
+/// ainda assinada com o atual que aceite os dois requisitos; senão as cópias instaladas recusam a nova.
 @MainActor @Observable
 final class Updater {
     enum State: Equatable {
@@ -94,7 +99,8 @@ final class Updater {
         do {
             let appURL = Bundle.main.bundleURL
             try Self.checkCanReplace(appURL)
-            let staged = try await Self.download(offer, replacing: appURL)
+            guard let signer = CodeSignature.designatedRequirement(of: appURL) else { throw UpdateError.unsignedCopy }
+            let staged = try await Self.download(offer, replacing: appURL, signer: signer)
             try Self.relaunch(replacing: appURL, with: staged.app, staging: staged.folder)
             NSApp.terminate(nil)
         } catch {
@@ -105,7 +111,7 @@ final class Updater {
     // MARK: - GitHub
 
     enum UpdateError: LocalizedError {
-        case notFound, http(Int), invalidPackage, wrongVersion, readOnly, translocated
+        case notFound, http(Int), invalidPackage, wrongVersion, readOnly, translocated, unsignedCopy
 
         var errorDescription: String? {
             switch self {
@@ -125,6 +131,9 @@ final class Updater {
             case .translocated:
                 L10n.t("O macOS está abrindo o Nimbo de um local temporário. Mova o app para Aplicativos e abra de novo.",
                        "macOS is running Nimbo from a temporary location. Move the app to Applications and open it again.")
+            case .unsignedCopy:
+                L10n.t("Esta cópia do Nimbo não tem a assinatura das releases, então não dá para conferir a versão nova. Baixe-a em nimbo-notch.app.",
+                       "This copy of Nimbo doesn't carry the release signature, so the new version can't be verified. Download it at nimbo-notch.app.")
             }
         }
     }
@@ -140,17 +149,16 @@ final class Updater {
     private static func fetchLatestRelease() async throws -> GitHubRelease {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        await authorize(&request)
         let (data, response) = try await URLSession.shared.data(for: request)
         try validate(response)
         return try GitHubRelease.decode(data)
     }
 
-    private static func download(_ offer: UpdateOffer, replacing appURL: URL) async throws -> (app: URL, folder: URL) {
+    /// `signer`: requisito designado desta cópia; o app baixado precisa satisfazê-lo.
+    private static func download(_ offer: UpdateOffer, replacing appURL: URL, signer: String) async throws -> (app: URL, folder: URL) {
         var request = URLRequest(url: offer.assetURL)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        await authorize(&request)
-        let (file, response) = try await URLSession.shared.download(for: request, delegate: StripAuthOnRedirect())
+        let (file, response) = try await URLSession.shared.download(for: request)
         try validate(response)
 
         // Pasta temporária no mesmo volume do app, para a troca final ser um simples `mv`.
@@ -164,7 +172,7 @@ final class Updater {
             let app = folder.appending(path: "Nimbo.app")
             guard let bundle = Bundle(url: app),
                   bundle.bundleIdentifier == Bundle.main.bundleIdentifier,
-                  (try? run("/usr/bin/codesign", ["--verify", "--strict", app.path])) != nil
+                  CodeSignature.isValid(app, satisfying: signer)
             else { throw UpdateError.invalidPackage }
             guard let version = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
                 .flatMap(AppVersion.init), version == offer.version else { throw UpdateError.wrongVersion }
@@ -177,18 +185,6 @@ final class Updater {
         guard let status = (response as? HTTPURLResponse)?.statusCode else { return }
         if status == 404 { throw UpdateError.notFound }
         guard (200..<300).contains(status) else { throw UpdateError.http(status) }
-    }
-
-    /// Repositório privado: usa a sessão do GitHub CLI, se houver. Público: funciona sem token.
-    private static func authorize(_ request: inout URLRequest) async {
-        let token = await Task.detached { () -> String? in
-            for gh in ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"] where FileManager.default.isExecutableFile(atPath: gh) {
-                if let output = try? run(gh, ["auth", "token", "--hostname", "github.com"]),
-                   !output.isEmpty { return output }
-            }
-            return nil
-        }.value
-        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     }
 
     // MARK: - Troca do app
@@ -235,18 +231,5 @@ final class Updater {
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw UpdateError.invalidPackage }
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
-/// O download de um asset redireciona para um endereço assinado de outro host, que recusa o
-/// cabeçalho `Authorization`. Mantém o token só no GitHub.
-private final class StripAuthOnRedirect: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? {
-        var request = request
-        if request.url?.host() != "api.github.com" {
-            request.setValue(nil, forHTTPHeaderField: "Authorization")
-        }
-        return request
     }
 }

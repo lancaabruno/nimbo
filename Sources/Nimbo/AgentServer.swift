@@ -19,7 +19,16 @@ final class HookConnection {
         self.connection = connection
     }
 
+    /// Tempo para o pedido chegar inteiro; o `curl` do script manda tudo de uma vez.
+    static let requestDeadline: Duration = .seconds(10)
+    private var hasRequest = false
+
     func start() {
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.requestDeadline)
+            guard let self, !self.hasRequest else { return }
+            self.closed()
+        }
         connection.stateUpdateHandler = { [weak self] state in
             MainActor.assumeIsolated {
                 switch state {
@@ -39,6 +48,7 @@ final class HookConnection {
                 if let data { self.buffer.append(data) }
                 switch HTTPRequest.parse(self.buffer) {
                 case .complete(let request):
+                    self.hasRequest = true
                     self.onRequest?(request, self)
                     if !self.isFinished { self.watchForClose() }
                 case .invalid:
@@ -94,6 +104,8 @@ final class AgentServer {
     var onRequest: ((HTTPRequest, HookConnection) -> Void)?
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: HookConnection] = [:]
+    /// Conexões abertas ao mesmo tempo (pedidos de permissão ficam abertos até a resposta).
+    static let maxConnections = 64
 
     func start() {
         guard listener == nil, let port = NWEndpoint.Port(rawValue: AgentHookConfig.port) else { return }
@@ -141,6 +153,10 @@ final class AgentServer {
     }
 
     private func accept(_ connection: NWConnection) {
+        guard connections.count < Self.maxConnections else {
+            connection.cancel()
+            return
+        }
         let hook = HookConnection(connection)
         let id = ObjectIdentifier(hook)
         connections[id] = hook
