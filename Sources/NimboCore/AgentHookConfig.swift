@@ -43,6 +43,17 @@ public enum AgentHookConfig {
     /// Pedidos de permissão esperam a resposta; os demais eventos só avisam.
     public static let permissionTimeout = 600
 
+    /// Só o `curl` do script fala com o servidor. Um site aberto no navegador também alcança
+    /// 127.0.0.1, mas o navegador sempre manda `Origin` (e `Sec-Fetch-*`) num POST, põe o nome do
+    /// site no `Host` quando o DNS dele aponta para 127.0.0.1, e não manda JSON a outro endereço
+    /// sem antes uma consulta (preflight) que o servidor não atende. Qualquer um desses sinais recusa.
+    public static func acceptsRequest(headers: [String: String], port: UInt16 = port) -> Bool {
+        guard headers["origin"] == nil, headers["sec-fetch-site"] == nil, headers["sec-fetch-mode"] == nil,
+              let host = headers["host"]?.lowercased(),
+              host == "127.0.0.1:\(port)" || host == "localhost:\(port)" else { return false }
+        return headers["content-type"]?.lowercased().hasPrefix("application/json") == true
+    }
+
     public static func command(agent: AgentKind, event: String, scriptPath: String) -> String {
         "/bin/sh \"\(scriptPath)\" \(agent.rawValue) \(event)"
     }

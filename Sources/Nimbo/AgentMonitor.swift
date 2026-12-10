@@ -235,6 +235,10 @@ final class AgentMonitor {
     // MARK: Eventos
 
     private func handle(_ request: HTTPRequest, _ connection: HookConnection) {
+        guard AgentHookConfig.acceptsRequest(headers: request.headers) else {
+            connection.respond(status: 403)
+            return
+        }
         guard request.method == "POST", request.path == "/hook",
               let agent = request.query["agent"].flatMap(AgentKind.init(rawValue:)) else {
             connection.respond(status: 404)
