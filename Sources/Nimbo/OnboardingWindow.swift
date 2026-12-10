@@ -12,6 +12,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     private let model: AppModel
     private var window: NSWindow?
+    /// Chamado quando as boas-vindas fecham (por "Começar" ou pelo botão vermelho).
+    var onClose: (() -> Void)?
 
     init(model: AppModel) { self.model = model }
 
@@ -42,13 +44,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         UserDefaults.standard.set(true, forKey: Self.doneKey)
         window = nil
+        onClose?()
     }
 }
 
 // MARK: - Páginas
 
 private enum OnboardingPage: Int, CaseIterable {
-    case welcome, personalize, layout, notch, system, agents, permissions, ready
+    case welcome, personalize, shape, layout, notch, system, agents, permissions, ready
 }
 
 struct OnboardingView: View {
@@ -87,10 +90,11 @@ struct OnboardingView: View {
         switch page {
         case .welcome: WelcomePage(accentInk: accentInk)
         case .personalize: PersonalizePage(preview: $previewAccent, accent: theme)
+        case .shape: ShapePage(appearance: model.appearance, accent: theme, accentInk: accentInk)
         case .layout: LayoutPage(model: model, accentInk: accentInk)
         case .notch:
             FeaturePage(
-                hero: NotchPreview(left: .artwork, right: .wave),
+                hero: NotchPreview(left: .artwork, right: .wave, style: model.appearance.notchStyle),
                 title: L10n.t("Sua notch, viva", "Your notch, alive"),
                 subtitle: L10n.t("Passe o mouse na notch e tudo está a um gesto: sem janelas, sem Dock.",
                                  "Hover over the notch and everything is one gesture away: no windows, no Dock."),
@@ -103,7 +107,7 @@ struct OnboardingView: View {
                 ], accentInk: accentInk)
         case .system:
             FeaturePage(
-                hero: NotchPreview(left: .symbol("speaker.wave.2.fill"), right: .level(0.62)),
+                hero: NotchPreview(left: .symbol("speaker.wave.2.fill"), right: .level(0.62), style: model.appearance.notchStyle),
                 title: L10n.t("Avisos do sistema, no lugar certo", "System alerts, in the right place"),
                 subtitle: L10n.t("O Nimbo troca os avisos que cobrem a tela por uma linha discreta na notch.",
                                  "Nimbo replaces the pop-ups that cover your screen with a quiet line in the notch."),
@@ -115,7 +119,7 @@ struct OnboardingView: View {
                 ], accentInk: accentInk)
         case .agents:
             FeaturePage(
-                hero: NotchPreview(left: .mascot, right: .text("2")),
+                hero: NotchPreview(left: .mascot, right: .text("2"), style: model.appearance.notchStyle),
                 title: L10n.t("Um companheiro para seus agentes", "A companion for your AI agents"),
                 subtitle: L10n.t("Com Claude Code ou Codex, o mascote mostra o que está acontecendo enquanto você faz outra coisa.",
                                  "With Claude Code or Codex, the mascot shows what's happening while you do something else."),
@@ -253,7 +257,14 @@ private struct WelcomePage: View {
     var body: some View {
         VStack(spacing: 18) {
             Spacer(minLength: 0)
-            MascotView(mood: .happy, size: 112, animated: true)
+            Group {
+                // Na primeira vez ninguém escolheu o mascote ainda: eles se revezam.
+                if OnboardingWindowController.isDone {
+                    MascotView(mood: .happy, size: 112, animated: true)
+                } else {
+                    MascotCarousel(mood: .happy, size: 112)
+                }
+            }
                 .padding(22)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
                 .shadow(color: accentInk.opacity(0.35), radius: 24, y: 8)
@@ -272,6 +283,97 @@ private struct WelcomePage: View {
         }
         .padding(.horizontal, 48).padding(.top, 28)
         .multilineTextAlignment(.center)
+    }
+}
+
+/// Os mascotes se revezando, cada troca uma fusão: o que sai desfoca e se recolhe num brilho
+/// na cor do tema, e o próximo se forma dele, passando um pouco do tamanho antes de assentar.
+private struct MascotCarousel: View {
+    var mood: MascotMood
+    var size: CGFloat
+    var accent: AccentTheme = ThemeStore.shared.accent
+
+    /// Segundos de cada mascote parado e da fusão para o próximo.
+    static let hold = 2.4
+    static let morph = 0.9
+
+    @State private var start = Date.now.timeIntervalSinceReferenceDate
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            frame(t: context.date.timeIntervalSinceReferenceDate)
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel(L10n.t("Os mascotes do Nimbo", "Nimbo's mascots"))
+    }
+
+    private func frame(t: Double) -> some View {
+        let pets = MascotCharacter.allCases
+        let period = Self.hold + Self.morph
+        let elapsed = max(0, t - start)
+        let turn = Int(elapsed / period)
+        let current = pets[turn % pets.count]
+        let next = pets[(turn + 1) % pets.count]
+        let phase = elapsed - Double(turn) * period
+        let progress = phase > Self.hold ? (phase - Self.hold) / Self.morph : nil
+        return Canvas { canvas, canvasSize in
+            if let progress {
+                morph(from: current, to: next, progress: progress, t: t, in: &canvas, size: canvasSize)
+            } else {
+                draw(current, t: t, in: &canvas, size: canvasSize)
+            }
+        }
+        .drawingGroup()
+    }
+
+    private func morph(from old: MascotCharacter, to new: MascotCharacter, progress p: Double, t: Double,
+                       in canvas: inout GraphicsContext, size: CGSize) {
+        guard !reduceMotion else {
+            draw(old, t: t, in: &canvas, size: size, opacity: 1 - p)
+            draw(new, t: t, in: &canvas, size: size, opacity: p)
+            return
+        }
+        // Os dois se sobrepõem no meio da fusão, ambos desfocados: lê como uma forma virando outra.
+        let leaving = min(1, p / 0.6)
+        let arriving = max(0, (p - 0.4) / 0.6)
+        let blur = size.width * 0.12
+        let glow = sin(p * .pi)
+        canvas.drawLayer { layer in
+            layer.addFilter(.blur(radius: size.width * 0.14))
+            layer.opacity = glow * 0.55
+            let radius = size.width * (0.16 + 0.08 * glow)
+            layer.fill(Path(ellipseIn: CGRect(x: size.width / 2 - radius, y: size.height / 2 - radius,
+                                              width: radius * 2, height: radius * 2)),
+                       with: .color(accent.color))
+        }
+        let out = Self.smooth(leaving)
+        draw(old, t: t, in: &canvas, size: size, opacity: 1 - out, blur: blur * out, scale: 1 - 0.3 * out)
+        let into = Self.smooth(arriving)
+        draw(new, t: t, in: &canvas, size: size, opacity: into, blur: blur * (1 - into),
+             scale: 0.7 + 0.3 * Self.overshoot(arriving))
+    }
+
+    private func draw(_ pet: MascotCharacter, t: Double, in canvas: inout GraphicsContext, size: CGSize,
+                      opacity: Double = 1, blur: CGFloat = 0, scale: CGFloat = 1) {
+        guard opacity > 0.001 else { return }
+        canvas.drawLayer { layer in
+            if blur > 0.1 { layer.addFilter(.blur(radius: blur)) }
+            layer.opacity = opacity
+            layer.translateBy(x: size.width / 2, y: size.height / 2)
+            layer.scaleBy(x: scale, y: scale)
+            layer.translateBy(x: -size.width / 2, y: -size.height / 2)
+            PetRenderer(pet: pet, mood: mood, t: t, poked: false, accent: accent).draw(in: &layer, size: size)
+        }
+    }
+
+    private static func smooth(_ x: Double) -> Double { x * x * (3 - 2 * x) }
+
+    /// Chega a 1 passando um pouco antes (como uma mola), para o novo mascote "assentar".
+    private static func overshoot(_ x: Double) -> Double {
+        let c = 1.6
+        return 1 + (c + 1) * pow(x - 1, 3) + c * pow(x - 1, 2)
     }
 }
 
@@ -326,6 +428,166 @@ private struct PersonalizePage: View {
         }
         .padding(.horizontal, 44).padding(.top, 44)
     }
+}
+
+// MARK: - Formato
+
+/// Notch ou Dynamic Island. A notch de verdade só aparece depois das boas-vindas, então cada
+/// opção tem uma prévia desenhada; escolhida, ela se abre e fecha com a mola do próprio estilo.
+private struct ShapePage: View {
+    @Bindable var appearance: AppearanceSettings
+    let accent: AccentTheme
+    let accentInk: Color
+    @State private var demo: NotchStyle?
+    @State private var demoTask: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.t("Notch ou Dynamic Island?", "Notch or Dynamic Island?"))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                Text(L10n.t("Escolha o formato do Nimbo no topo da tela. Dá para trocar, e ajustar o tamanho e a posição da ilha, em Ajustes → Aparência.",
+                            "Choose Nimbo's shape at the top of your screen. You can switch, and fine-tune the island's size and position, in Settings → Appearance."))
+                    .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(NotchStyle.allCases, id: \.self) { style in card(style) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 44).padding(.top, 44)
+        .onDisappear { demoTask?.cancel() }
+    }
+
+    private func card(_ style: NotchStyle) -> some View {
+        let selected = appearance.notchStyle == style
+        return Button { choose(style) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                ShapeDemo(style: style, open: demo == style, accent: accent)
+                    .frame(height: 150)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(selected ? accentInk : Color.clear, lineWidth: 2))
+                HStack(spacing: 6) {
+                    Text(Self.title(style)).font(.system(size: 14, weight: .semibold))
+                    Spacer(minLength: 0)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15)).foregroundStyle(selected ? accentInk : Color.secondary)
+                }
+                Text(Self.detail(style)).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(cornerRadius: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(Self.title(style)). \(Self.detail(style))")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func choose(_ style: NotchStyle) {
+        appearance.notchStyle = style
+        demoTask?.cancel()
+        guard !reduceMotion else { return }
+        let spring = Self.animation(style)
+        withAnimation(spring) { demo = style }
+        demoTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.1))
+            guard !Task.isCancelled else { return }
+            withAnimation(spring) { demo = nil }
+        }
+    }
+
+    /// A mola da largura do estilo (decaimento σ e frequência ω, massa 1) como animação SwiftUI.
+    private static func animation(_ style: NotchStyle) -> Animation {
+        let spring = style.springs.width
+        return .interpolatingSpring(mass: 1, stiffness: spring.frequency * spring.frequency + spring.damping * spring.damping,
+                                    damping: 2 * spring.damping)
+    }
+
+    private static func title(_ style: NotchStyle) -> String {
+        switch style {
+        case .notch: "Notch"
+        case .island: "Dynamic Island"
+        }
+    }
+
+    private static func detail(_ style: NotchStyle) -> String {
+        switch style {
+        case .notch: L10n.t("A silhueta preta se une à câmera, com ombros no topo da tela.",
+                            "The black silhouette joins the camera, with shoulders at the top of the screen.")
+        case .island: L10n.t("Uma cápsula flutua logo abaixo do topo e se abre com uma mola mais viva, como no iPhone.",
+                             "A capsule floats just below the top and opens with a livelier spring, like on iPhone.")
+        }
+    }
+}
+
+/// O topo de uma tela em miniatura, com a notch presa à borda ou a ilha flutuando logo abaixo.
+private struct ShapeDemo: View {
+    let style: NotchStyle
+    let open: Bool
+    let accent: AccentTheme
+
+    var body: some View {
+        let island = style == .island
+        let width: CGFloat = open ? 200 : (island ? 112 : 120)
+        let height: CGFloat = open ? 84 : 24
+        ZStack(alignment: .top) {
+            LinearGradient(colors: [accent.deep.opacity(0.9), Color(white: 0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            // Barra de menus, com itens apagados dos dois lados da silhueta.
+            HStack(spacing: 5) {
+                ForEach([14.0, 22, 18], id: \.self) { Capsule().frame(width: $0, height: 4) }
+                Spacer(minLength: 0)
+                ForEach([12.0, 16], id: \.self) { Capsule().frame(width: $0, height: 4) }
+            }
+            .foregroundStyle(.white.opacity(0.35))
+            .padding(.horizontal, 10)
+            .frame(height: 14)
+            .background(.white.opacity(0.08))
+            VStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    NotchMascot(mood: .idle, size: 16, animated: true, accent: accent)
+                    Spacer(minLength: 0)
+                    Image(systemName: "waveform").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(accent.color)
+                }
+                .frame(height: 24)
+                if open {
+                    HStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.12))
+                        }
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .padding(.horizontal, island ? 10 : 18)
+            .padding(.bottom, open ? 10 : 0)
+            .frame(width: width, height: height, alignment: .top)
+            .background(DemoNotchShape(style: style, progress: open ? 1 : 0).fill(.black))
+            .padding(.top, island ? 5 : 0)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// A silhueta da prévia com a revelação animável: ao fechar, a ilha volta a ser cápsula junto
+/// com o tamanho, em vez de saltar para cápsula ainda aberta. (O painel de verdade calcula a
+/// revelação a cada quadro e não precisa disso.)
+private struct DemoNotchShape: Shape {
+    let style: NotchStyle
+    var progress: Double
+
+    nonisolated var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path { NotchShape(style: style, progress: progress).path(in: rect) }
 }
 
 // MARK: - Arrumação
@@ -412,11 +674,13 @@ private struct FeaturePage<Hero: View>: View {
     }
 }
 
-/// Uma notch desenhada, com o conteúdo de cada página dos dois lados da câmera.
+/// Uma notch (ou ilha) desenhada, com o conteúdo de cada página dos dois lados da câmera.
 private struct NotchPreview: View {
     enum Side { case artwork, wave, mascot, symbol(String), level(Double), text(String) }
     let left: Side
     let right: Side
+    /// O formato escolhido na página anterior: notch ou ilha.
+    var style: NotchStyle = .notch
 
     var body: some View {
         HStack(spacing: 0) {
@@ -426,7 +690,7 @@ private struct NotchPreview: View {
         }
         .padding(.horizontal, 30)
         .frame(width: 330, height: 44)
-        .background(NotchShape().fill(.black))
+        .background(NotchShape(style: style).fill(.black))
         .shadow(color: .black.opacity(0.25), radius: 18, y: 10)
         .foregroundStyle(.white)
         .frame(maxHeight: .infinity, alignment: .center)

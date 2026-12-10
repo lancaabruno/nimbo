@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.openSettings = { [weak self] section in self?.settings.show(section) }
         onboarding = OnboardingWindowController(model: model)
         model.openWelcome = { [weak self] in self?.onboarding.show() }
+        onboarding.onClose = { [weak self] in self?.showNotch() }
         installApplicationMenu()
         installMenu()
         model.preferences.onLanguageChange = { [weak self] in
@@ -43,9 +44,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspace.addObserver(self, selector: #selector(hide), name: NSWorkspace.screensDidSleepNotification, object: nil)
         workspace.addObserver(self, selector: #selector(hide), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         workspace.addObserver(self, selector: #selector(didWake), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-        controller.show()
         // Boas-vindas uma vez (também para quem já usava): o produto e as permissões num lugar só.
-        if !OnboardingWindowController.isDone { onboarding.show() }
+        // Na primeira abertura a notch só aparece quando as boas-vindas fecham.
+        if OnboardingWindowController.isDone { showNotch() } else { onboarding.show() }
+    }
+
+    /// Mostra a notch, mas nunca antes de as boas-vindas terminarem.
+    private func showNotch() {
+        guard OnboardingWindowController.isDone else { return }
+        controller.show()
     }
 
     /// A raw AppKit accessory app still needs the responder-chain menu commands.
@@ -125,7 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pinItem.state = model.isPinned ? .on : .off
         quietItem.state = model.agents.preferences.doNotDisturb ? .on : .off
     }
-    @objc private func open() { controller.open() }
+    /// Antes de concluir as boas-vindas, "Abrir Nimbo" traz a janela de boas-vindas de volta.
+    @objc private func open() {
+        guard OnboardingWindowController.isDone else { onboarding.show(); return }
+        controller.open()
+    }
     @objc private func togglePin() { model.togglePin() }
     @objc private func openSettings() { settings.show(.general) }
     @objc private func checkForUpdates() {
@@ -142,12 +153,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func didWake() {
         model.focus.refresh()
         model.power.refresh()
-        controller.show()
+        showNotch()
         Task { await model.weather.refresh(); await model.music.refresh() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        controller.open()
+        open()
         return false
     }
 
