@@ -97,6 +97,7 @@ struct OnboardingView: View {
                 points: [
                     ("music.note", L10n.t("Música do Apple Music ou Spotify, com capa e controles", "Apple Music or Spotify, with artwork and controls")),
                     ("slider.vertical.3", L10n.t("Volume de cada app, separado", "Volume for each app, separately")),
+                    ("calendar", L10n.t("Sua agenda, com o botão Entrar nas videochamadas", "Your calendar, with a Join button for video calls")),
                     ("circle.dotted.circle", L10n.t("Timer de foco, clima, arquivos e notas rápidas", "Focus timer, weather, a file shelf and quick notes")),
                     ("rectangle.topthird.inset.filled", L10n.t("Recolhida, mostra o que você escolher: bateria, relógio, clima…", "Collapsed, it shows what you choose: battery, clock, weather…")),
                 ], accentInk: accentInk)
@@ -347,7 +348,7 @@ private struct LayoutPage: View {
                     .font(.system(size: 13))
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            .scrollIndicators(.automatic)
+            .scrollIndicators(.never)
             .glassCard(cornerRadius: 20)
             HStack(spacing: 14) {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -481,6 +482,16 @@ private struct PermissionsPage: View {
                 row(symbol: "waveform", title: L10n.t("Gravação de Áudio do Sistema", "System Audio Recording"),
                     detail: L10n.t("Volume de cada app. Nada é gravado nem sai do Mac.", "Per-app volume. Nothing is recorded or leaves your Mac."),
                     granted: mixer.hasAudioPermission) { mixer.requestAudioPermission() }
+                if model.calendar.access != .restricted {
+                    Divider().padding(.leading, 54)
+                    row(symbol: "calendar", title: L10n.t("Calendários", "Calendars"),
+                        detail: L10n.t("Próximos eventos na aba Calendário e no Resumo. Só leitura.",
+                                       "Upcoming events in the Calendar tab and the Overview. Read-only."),
+                        granted: model.calendar.access == .granted,
+                        action: model.calendar.access == .notDetermined ? L10n.t("Permitir", "Allow") : L10n.t("Abrir Ajustes", "Open Settings")) {
+                        Task { await model.calendar.connect() }
+                    }
+                }
                 if indicators.showFocusMode {
                     Divider().padding(.leading, 54)
                     row(symbol: "moon", title: L10n.t("Acesso Total ao Disco", "Full Disk Access"),
@@ -519,6 +530,7 @@ private struct PermissionsPage: View {
             while !Task.isCancelled {
                 indicators.refreshPermissions()
                 mixer.refreshAudioPermission()
+                model.calendar.refreshAccess()
                 model.preferences.refreshLaunchAtLogin()
                 try? await Task.sleep(for: .seconds(1.5))
             }

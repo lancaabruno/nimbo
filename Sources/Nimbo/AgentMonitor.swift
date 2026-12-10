@@ -99,15 +99,6 @@ final class AgentMonitor {
     /// Há um card esperando sua decisão (a notch não recolhe sozinha enquanto isso).
     var needsDecision: Bool { !preferences.doNotDisturb && (!permissions.isEmpty || !prompts.isEmpty) }
 
-    /// Altura mínima da aba Agentes para caber o card que está na frente.
-    var preferredHeight: CGFloat {
-        if let first = permissions.first {
-            guard let questions = first.questions else { return 300 }
-            let options = questions.reduce(0) { $0 + max(1, $1.options.count) }
-            return min(560, 250 + CGFloat(questions.count) * 58 + CGFloat(options) * 30)
-        }
-        return prompts.isEmpty ? 176 : 290
-    }
     var isPoked: Bool { pokedAt.map { now.timeIntervalSince($0) < 0.8 } ?? false }
 
     var statusLine: String {

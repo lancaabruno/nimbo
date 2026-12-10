@@ -7,20 +7,39 @@ struct AgentsView: View {
     var compact: Bool
     var openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.notchPageSize) private var size
+
+    private var hasDecision: Bool { agents.permissions.first != nil || agents.prompts.first?.prompt != nil }
+    private static let compactRowHeight: CGFloat = 124
 
     var body: some View {
-        VStack(spacing: 8) {
-            DecisionCard(agents: agents)
-            HStack(spacing: 8) {
-                mascotCard
-                sessionList
+        if hasDecision {
+            // A decisão vem primeiro. Com altura para os dois, o mascote e as sessões ficam embaixo;
+            // senão a decisão fica sozinha (e, se for longa, rola sem barra).
+            ViewThatFits(in: .vertical) {
+                VStack(spacing: 8) {
+                    DecisionCard(agents: agents)
+                    row(height: Self.compactRowHeight).frame(height: Self.compactRowHeight)
+                }
+                ScrollView(.vertical) { DecisionCard(agents: agents) }
+                    .scrollIndicators(.never)
             }
+        } else {
+            row(height: size.height)
         }
     }
 
-    private var mascotCard: some View {
+    private func row(height: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            mascotCard(height: height)
+            sessionList
+        }
+    }
+
+    private func mascotCard(height: CGFloat) -> some View {
+        // O mascote cresce com a altura, deixando lugar para o status e o Não perturbe.
         VStack(spacing: 6) {
-            IsolatedMascot(mood: agents.mood, size: compact ? 78 : 92,
+            IsolatedMascot(mood: agents.mood, size: min(compact ? 78 : 92, max(36, height - 72)),
                        animated: !reduceMotion, poked: agents.isPoked,
                        tracksPointer: agents.preferences.eyeTracking)
                 .contentShape(Rectangle())

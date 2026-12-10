@@ -4,16 +4,19 @@ import NimboCore
 import NimboMixer
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general = "Geral", appearance = "Aparência", indicators = "Indicadores", agents = "Agentes", focus = "Foco"
-    case music = "Música", volume = "Volume", weather = "Clima", updates = "Atualizações", about = "Sobre"
+    case general = "Geral", appearance = "Aparência", indicators = "Indicadores", overview = "Resumo", agents = "Agentes"
+    case focus = "Foco", calendar = "Calendário", music = "Música", volume = "Volume", weather = "Clima"
+    case updates = "Atualizações", about = "Sobre"
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .general: "gearshape"
         case .appearance: "paintbrush"
         case .indicators: "dot.radiowaves.left.and.right"
+        case .overview: "square.grid.2x2"
         case .agents: "sparkles"
         case .focus: "circle.dotted"
+        case .calendar: "calendar"
         case .music: "music.note"
         case .volume: "slider.vertical.3"
         case .weather: "cloud.sun"
@@ -26,8 +29,10 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: L10n.t("Geral", "General")
         case .appearance: L10n.t("Aparência", "Appearance")
         case .indicators: L10n.t("Indicadores", "Indicators")
+        case .overview: L10n.t("Resumo", "Overview")
         case .agents: L10n.t("Agentes", "Agents")
         case .focus: L10n.t("Foco", "Focus")
+        case .calendar: L10n.t("Calendário", "Calendar")
         case .music: L10n.t("Música", "Music")
         case .volume: "Volume"
         case .weather: L10n.t("Clima", "Weather")
@@ -93,6 +98,8 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .tint(Palette.accent)
+        // Sem barras de rolagem também aqui: seções longas rolam pelo trackpad, sem barra.
+        .scrollIndicators(.never)
         .environment(\.locale, model.preferences.language.locale)
         .id(model.preferences.language)
     }
@@ -102,8 +109,10 @@ struct SettingsView: View {
         case .general: GeneralSettings(model: model, preferences: model.preferences)
         case .appearance: AppearanceSettingsView(settings: model.appearance)
         case .indicators: IndicatorSettingsView(indicators: model.indicators)
+        case .overview: OverviewSettingsView(model: model, preferences: model.preferences)
         case .agents: AgentSettingsView(agents: model.agents, preferences: model.agents.preferences)
         case .focus: FocusSettingsView(timer: model.focus, power: model.power, preferences: model.preferences)
+        case .calendar: CalendarSettingsView(calendar: model.calendar)
         case .music: MusicSettingsView(music: model.music)
         case .volume: MixerSettingsView(model: model.mixer)
         case .weather: WeatherSettingsView(weather: model.weather)
@@ -552,6 +561,151 @@ private struct FocusSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+// MARK: - Resumo
+
+private struct OverviewSettingsView: View {
+    var model: AppModel
+    @Bindable var preferences: NimboPreferences
+
+    /// Linhas que cabem no painel no tamanho atual, como no próprio Resumo.
+    private var maxRows: Int {
+        OverviewGrid.maxRows(forHeight: model.geometry.bodyHeight - 100,
+                             spacing: model.geometry.expandedWidth < 520 ? 8 : 10)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(OverviewWidgetKind.allCases) { kind in row(kind) }
+                Button(L10n.t("Restaurar layout padrão", "Reset Layout")) {
+                    preferences.overviewWidgets = OverviewGrid.defaultWidgets
+                }
+                .disabled(preferences.overviewWidgets == OverviewGrid.defaultWidgets)
+            } header: {
+                Text(L10n.t("Widgets", "Widgets"))
+            } footer: {
+                Text(L10n.t("No Resumo, arraste um widget para mudar de lugar e o canto de baixo dele para mudar o tamanho. O botão direito tem tamanhos prontos, remover e adicionar. Cada widget mostra o que cabe no tamanho escolhido, sem rolar.",
+                            "In the Overview, drag a widget to move it and its bottom corner to resize it. Right-click for preset sizes, removing and adding. Each widget shows what fits its size, without scrolling."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func row(_ kind: OverviewWidgetKind) -> some View {
+        let widgets = preferences.overviewWidgets
+        let current = widgets.first { $0.kind == kind }
+        return HStack(spacing: 10) {
+            Label(kind.title, systemImage: kind.symbol).opacity(current == nil ? 0.45 : 1)
+            Spacer(minLength: 8)
+            if let current {
+                Picker(L10n.t("Tamanho de \(kind.title)", "\(kind.title) size"), selection: Binding(
+                    get: { current.span },
+                    set: { span in
+                        if let next = OverviewGrid.resizing(kind, to: span, in: preferences.overviewWidgets, maxRows: maxRows) {
+                            preferences.overviewWidgets = next
+                        }
+                    })) {
+                    ForEach(WidgetSpan.presets, id: \.self) { span in
+                        Text("\(span.title) (\(span.columns) × \(span.rows))").tag(span)
+                            .disabled(span != current.span
+                                      && OverviewGrid.resizing(kind, to: span, in: widgets, maxRows: maxRows) == nil)
+                    }
+                    if !WidgetSpan.presets.contains(current.span) {
+                        Text("\(current.span.columns) × \(current.span.rows)").tag(current.span)
+                    }
+                }
+                .labelsHidden().fixedSize()
+            }
+            Toggle(isOn: Binding(
+                get: { current != nil },
+                set: { on in
+                    preferences.overviewWidgets = on
+                        ? OverviewGrid.adding(kind, to: preferences.overviewWidgets, maxRows: maxRows)
+                        : OverviewGrid.removing(kind, from: preferences.overviewWidgets)
+                })) { EmptyView() }
+                .toggleStyle(.switch).controlSize(.small).labelsHidden()
+                .accessibilityLabel(L10n.t("Mostrar \(kind.title) no Resumo", "Show \(kind.title) in the Overview"))
+        }
+    }
+}
+
+// MARK: - Calendário
+
+private struct CalendarSettingsView: View {
+    @Bindable var calendar: CalendarService
+
+    private var sources: [String] { Array(Set(calendar.calendars.map(\.source))).sorted() }
+
+    var body: some View {
+        Form {
+            Section(L10n.t("Acesso", "Access")) {
+                LabeledContent(L10n.t("Calendário do macOS", "macOS Calendar")) {
+                    switch calendar.access {
+                    case .granted:
+                        Label(L10n.t("Conectado", "Connected"), systemImage: "checkmark.circle.fill").foregroundStyle(Palette.accent)
+                    case .notDetermined:
+                        Button(L10n.t("Conectar", "Connect")) { Task { await calendar.connect() } }
+                            .disabled(calendar.isRequesting)
+                    case .denied, .writeOnly:
+                        Button(L10n.t("Abrir Ajustes do Sistema", "Open System Settings")) { calendar.openPrivacySettings() }
+                    case .restricted:
+                        Text(L10n.t("Bloqueado neste Mac", "Blocked on this Mac")).foregroundStyle(.secondary)
+                    }
+                }
+                if let message = calendar.message { Text(message).font(.caption).foregroundStyle(.orange) }
+                Text(accessDetail).font(.caption).foregroundStyle(.secondary)
+            }
+            if calendar.access == .granted {
+                if calendar.calendars.isEmpty {
+                    Section(L10n.t("Calendários", "Calendars")) {
+                        Text(L10n.t("Nenhum calendário neste Mac. Adicione uma conta no app Calendário.",
+                                    "No calendars on this Mac. Add an account in the Calendar app."))
+                            .foregroundStyle(.secondary)
+                        Button(L10n.t("Abrir o app Calendário", "Open the Calendar app")) { calendar.openCalendarApp() }
+                    }
+                }
+                ForEach(sources, id: \.self) { source in
+                    Section(source.isEmpty ? L10n.t("Calendários", "Calendars") : source) {
+                        ForEach(calendar.calendars.filter { $0.source == source }) { info in
+                            Toggle(isOn: Binding(get: { !calendar.hiddenCalendarIDs.contains(info.id) },
+                                                 set: { calendar.setCalendar(info.id, visible: $0) })) {
+                                HStack(spacing: 8) {
+                                    Circle().fill(info.color.color).frame(width: 9, height: 9)
+                                    Text(info.title)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section(L10n.t("Mostrar", "Show")) {
+                    Toggle(L10n.t("Eventos de dia todo", "All-day events"), isOn: $calendar.showAllDay)
+                    Toggle(L10n.t("Convites que recusei", "Invitations I declined"), isOn: $calendar.showDeclined)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { calendar.refreshAccess() }
+    }
+
+    private var accessDetail: String {
+        switch calendar.access {
+        case .granted, .notDetermined:
+            L10n.t("O Nimbo lê os eventos do app Calendário (iCloud, Google, Exchange e outras contas do Mac) para a aba Calendário e o widget do Resumo. Ele não cria nem muda eventos, e nada sai do Mac. Links de videochamada (Zoom, Meet, Teams…) viram um botão Entrar.",
+                   "Nimbo reads events from the Calendar app (iCloud, Google, Exchange and other accounts on this Mac) for the Calendar tab and the Overview widget. It never creates or changes events, and nothing leaves your Mac. Video call links (Zoom, Meet, Teams…) become a Join button.")
+        case .denied:
+            L10n.t("O acesso foi negado. Libere o Nimbo em Ajustes do Sistema → Privacidade e Segurança → Calendários.",
+                   "Access was denied. Allow Nimbo in System Settings → Privacy & Security → Calendars.")
+        case .writeOnly:
+            L10n.t("O acesso atual só permite adicionar eventos. Escolha Acesso Total para o Nimbo ler a agenda.",
+                   "The current access only allows adding events. Choose Full Access so Nimbo can read your calendar.")
+        case .restricted:
+            L10n.t("Um perfil de gestão deste Mac não permite o acesso ao calendário.",
+                   "A management profile on this Mac doesn't allow calendar access.")
+        }
     }
 }
 

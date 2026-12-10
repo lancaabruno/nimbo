@@ -14,6 +14,10 @@ final class NimboPreferences {
     /// Ordem das abas (nomes salvos); vazia é a ordem padrão.
     var tabOrder: [String] { didSet { UserDefaults.standard.set(tabOrder, forKey: "general.tabOrder") } }
     var startTab: String { didSet { UserDefaults.standard.set(startTab, forKey: "general.startTab") } }
+    /// Widgets do Resumo, na ordem, com o tamanho de cada um na grade.
+    var overviewWidgets: [OverviewWidget] {
+        didSet { UserDefaults.standard.set(OverviewGrid.encode(overviewWidgets), forKey: "overview.widgets.v1") }
+    }
     var focusSound: Bool { didSet { UserDefaults.standard.set(focusSound, forKey: "focus.sound") } }
     var showTagline: Bool { didSet { UserDefaults.standard.set(showTagline, forKey: "general.showTagline") } }
     /// O que a notch recolhida mostra quando nada está ao vivo.
@@ -61,6 +65,7 @@ final class NimboPreferences {
         hiddenTabs = Set(d.stringArray(forKey: "general.hiddenTabs") ?? [])
         tabOrder = d.stringArray(forKey: "general.tabOrder") ?? []
         startTab = d.string(forKey: "general.startTab") ?? ""
+        overviewWidgets = OverviewGrid.decode(d.data(forKey: "overview.widgets.v1")) ?? OverviewGrid.defaultWidgets
         focusSound = d.object(forKey: "focus.sound") as? Bool ?? true
         showTagline = d.object(forKey: "general.showTagline") as? Bool ?? true
         collapsedDisplay = CollapsedDisplay(storage: d.string(forKey: "general.collapsedDisplay"))

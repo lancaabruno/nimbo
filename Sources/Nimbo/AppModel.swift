@@ -4,13 +4,14 @@ import NimboCore
 import NimboMixer
 
 enum NotchTab: String, CaseIterable {
-    case focus = "Foco", weather = "Clima", music = "Música", overview = "Resumo", volume = "Volume", agents = "Agentes"
-    case files = "Arquivos", notes = "Notas"
+    case focus = "Foco", weather = "Clima", calendar = "Calendário", music = "Música", overview = "Resumo", volume = "Volume"
+    case agents = "Agentes", files = "Arquivos", notes = "Notas"
     var symbol: String {
         switch self {
         case .agents: "sparkles"
         case .focus: "circle.dotted"
         case .weather: "cloud.sun"
+        case .calendar: "calendar"
         case .music: "music.note"
         case .overview: "square.grid.2x2"
         case .volume: "slider.vertical.3"
@@ -23,6 +24,7 @@ enum NotchTab: String, CaseIterable {
         switch self {
         case .focus: L10n.t("Foco", "Focus")
         case .weather: L10n.t("Clima", "Weather")
+        case .calendar: L10n.t("Calendário", "Calendar")
         case .music: L10n.t("Música", "Music")
         case .overview: L10n.t("Resumo", "Overview")
         case .volume: "Volume"
@@ -39,6 +41,7 @@ final class AppModel {
     let power = PowerMonitor()
     let shelf = FileShelf()
     let weather = WeatherService()
+    let calendar = CalendarService()
     let music = MusicService()
     let mixer = MixerModel()
     let appearance = AppearanceSettings()
@@ -315,6 +318,19 @@ final class AppModel {
         if !isHovering { hover(false) }
     }
 
+    // MARK: Arrumar os widgets do Resumo
+
+    /// Arrastando ou redimensionando um widget: o painel não recolhe nem se o mouse sair.
+    private(set) var isArranging = false
+
+    func beginArranging() { isArranging = true }
+
+    func endArranging() {
+        guard isArranging else { return }
+        isArranging = false
+        if !isHovering { hover(false) }
+    }
+
     /// Se a aba atual foi escondida, vai para a primeira visível.
     func ensureVisibleTab() {
         if !visibleTabs.contains(tab) { tab = visibleTabs.first ?? .focus }
@@ -361,7 +377,7 @@ final class AppModel {
 
     func collapse(force: Bool = false) {
         guard force || ((!isPinned || isFullscreen) && !shelf.isChoosing && !isDropTargeted && !isResizing
-                        && !agents.needsDecision && indicators.airDrop.request == nil) else { return }
+                        && !isArranging && !agents.needsDecision && indicators.airDrop.request == nil) else { return }
         collapseTask?.cancel()
         guard isExpanded else { return }
         isExpanded = false
@@ -396,6 +412,7 @@ final class AppModel {
         focus.stopTicking()
         power.stop()
         weather.stop()
+        calendar.stop()
         music.stop()
         updater.stop()
         mixer.tearDownAllTaps()

@@ -4,6 +4,16 @@ import NimboCore
 struct WeatherView: View {
     var weather: WeatherService
     var compact = false
+    @Environment(\.notchPageSize) private var size
+
+    /// As próximas horas: inteiras, sem a chance de chuva, numa faixa de uma linha ou nada.
+    private enum Hours { case full, brief, strip, hidden }
+    private var hours: Hours {
+        if size.height >= (compact ? 176 : 194) { return .full }
+        if size.height >= (compact ? 157 : 175) { return .brief }
+        if size.height >= (compact ? 132 : 152) { return .strip }
+        return .hidden
+    }
     private var hourFormat: Date.FormatStyle {
         var format = Date.FormatStyle().hour(.twoDigits(amPM: .omitted))
         // Horas no fuso da cidade, como a previsão.
@@ -48,6 +58,25 @@ struct WeatherView: View {
                 .padding(.horizontal, compact ? 12 : 14).padding(.vertical, compact ? 8 : 10)
                 .frame(maxWidth: .infinity).panelCard(cornerRadius: 14)
 
+                if hours == .hidden {
+                    Spacer(minLength: 0)
+                } else if hours == .strip {
+                    HStack(spacing: 0) {
+                        ForEach(forecast.nextHours(after: Date())) { hour in
+                            HStack(spacing: 4) {
+                                Text(hour.time, format: hourFormat).foregroundStyle(Palette.muted)
+                                Image(systemName: hour.condition.symbol).symbolRenderingMode(.hierarchical)
+                                    .foregroundStyle(Palette.accent)
+                                Text("\(Int(hour.temperature.rounded()))°").monospacedDigit()
+                            }
+                            .font(.system(size: 10, weight: .medium))
+                            .frame(maxWidth: .infinity)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .frame(height: 20)
+                    Spacer(minLength: 0)
+                } else {
                 HStack(spacing: 8) {
                     ForEach(forecast.nextHours(after: Date())) { hour in
                         VStack(spacing: 5) {
@@ -56,13 +85,16 @@ struct WeatherView: View {
                             Image(systemName: hour.condition.symbol).symbolRenderingMode(.hierarchical)
                                 .font(.system(size: 16)).foregroundStyle(Palette.accent)
                             Text("\(Int(hour.temperature.rounded()))°").font(.system(size: 12, weight: .medium)).monospacedDigit()
-                            Text(L10n.t("\(Int(hour.rainProbability))% chuva", "\(Int(hour.rainProbability))% rain")).font(.system(size: 9)).foregroundStyle(Palette.muted)
+                            if hours == .full {
+                                Text(L10n.t("\(Int(hour.rainProbability))% chuva", "\(Int(hour.rainProbability))% rain")).font(.system(size: 9)).foregroundStyle(Palette.muted)
+                            }
                         }
                         .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .combine)
                     }
                 }
                 .frame(maxHeight: .infinity)
+                }
             } else {
                 Spacer()
                 if weather.isLoading { ProgressView().controlSize(.small) }
@@ -97,22 +129,29 @@ struct WeatherView: View {
 
 struct MusicView: View {
     var music: MusicService
+    @Environment(\.notchPageSize) private var size
+
+    /// Sem altura para tudo, o título da aba sai e o "Abrir player" vira um ícone ao lado da capa.
+    private var short: Bool { size.height < 184 }
+    private var artworkSide: CGFloat { short ? (size.height < 150 ? 48 : 54) : 66 }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text(L10n.t("Sua trilha sonora", "Your soundtrack")).font(.system(size: 13, weight: .medium))
-                Spacer()
-                if music.isRunning {
-                    Button { music.openPlayer() } label: {
-                        HStack(spacing: 4) {
-                            Text(L10n.t("Abrir \(music.player.name)", "Open \(music.player.name)"))
-                            Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold))
+        VStack(spacing: short ? 8 : 12) {
+            if !short {
+                HStack {
+                    Text(L10n.t("Sua trilha sonora", "Your soundtrack")).font(.system(size: 13, weight: .medium))
+                    Spacer()
+                    if music.isRunning {
+                        Button { music.openPlayer() } label: {
+                            HStack(spacing: 4) {
+                                Text(L10n.t("Abrir \(music.player.name)", "Open \(music.player.name)"))
+                                Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold))
+                            }
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.accent)
+                            .padding(.horizontal, 10).frame(height: 24).panelCard(cornerRadius: 12)
                         }
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 10).frame(height: 24).panelCard(cornerRadius: 12)
+                        .buttonStyle(.plain).help(L10n.t("Trazer o \(music.player.name) para a frente", "Bring \(music.player.name) to the front"))
                     }
-                    .buttonStyle(.plain).help(L10n.t("Trazer o \(music.player.name) para a frente", "Bring \(music.player.name) to the front"))
                 }
             }
             if music.isRunning && (music.isAuthorized || music.snapshot != nil) {
@@ -120,19 +159,28 @@ struct MusicView: View {
                     Group {
                         if let artwork = music.artwork {
                             Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
-                                .frame(width: 66, height: 66).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .frame(width: artworkSide, height: artworkSide).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         } else {
-                            Image(systemName: "music.note").font(.system(size: 30, weight: .light))
-                                .foregroundStyle(Palette.accent).frame(width: 66, height: 66).panelCard(cornerRadius: 14)
+                            Image(systemName: "music.note").font(.system(size: artworkSide * 0.45, weight: .light))
+                                .foregroundStyle(Palette.accent).frame(width: artworkSide, height: artworkSide).panelCard(cornerRadius: 14)
                         }
                     }
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(music.snapshot?.title.isEmpty == false ? music.snapshot!.title : L10n.t("Escolha uma faixa no \(music.player.name)", "Pick a track in \(music.player.name)"))
-                            .font(.system(size: 16, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                            .font(.system(size: short ? 14 : 16, weight: .medium)).lineLimit(1).truncationMode(.tail)
                         Text(music.snapshot?.artist ?? music.player.name).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    if short {
+                        Button { music.openPlayer() } label: {
+                            Image(systemName: "arrow.up.forward.app").font(.system(size: 13)).foregroundStyle(Palette.accent)
+                                .frame(width: 26, height: 26).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(L10n.t("Abrir \(music.player.name)", "Open \(music.player.name)"))
+                        .accessibilityLabel(L10n.t("Abrir \(music.player.name)", "Open \(music.player.name)"))
+                    }
                 }
                 HStack(spacing: 28) {
                     playbackButton(.previous, symbol: "backward.end.fill", label: L10n.t("Faixa anterior", "Previous track"))
@@ -192,9 +240,10 @@ struct MusicView: View {
     }
 
     private func playbackButton(_ command: PlaybackCommand, symbol: String, label: String, primary: Bool = false) -> some View {
-        Button { Task { await music.send(command) } } label: {
+        let diameter: CGFloat = primary ? (size.height < 150 ? 38 : 44) : 32
+        return Button { Task { await music.send(command) } } label: {
             Image(systemName: symbol).font(.system(size: primary ? 18 : 15, weight: .semibold))
-                .foregroundStyle(primary ? .black : .white).frame(width: primary ? 44 : 32, height: primary ? 44 : 32)
+                .foregroundStyle(primary ? .black : .white).frame(width: diameter, height: diameter)
                 .background(primary ? Palette.accent : .clear, in: Circle())
         }
         .buttonStyle(.plain).disabled(music.isBusy || !music.isAuthorized)
