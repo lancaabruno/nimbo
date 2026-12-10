@@ -1,0 +1,33 @@
+name: Deploy site
+# O site (site/, em nimbo-notch.app) não publica a cada push na main: vai ao ar toda segunda-feira
+# e quando alguém pede, com `gh workflow run deploy-site.yml` ou "Run workflow" na aba Actions.
+# Releases novas não precisam disso: a página lê a versão e o link do GitHub ao abrir.
+# Segredos do repositório: VERCEL_TOKEN (vercel.com/account/tokens), VERCEL_ORG_ID e VERCEL_PROJECT_ID.
+on:
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - name: Check secrets
+        run: |
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name}" ]; then echo "::error::Falta o segredo $name do repositório."; exit 1; fi
+          done
+      - uses: actions/checkout@v4
+      # Da raiz do repositório: o projeto na Vercel já aponta o Root Directory para site/.
+      - name: Deploy to production
+        run: |
+          npx --yes vercel@68 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@68 deploy --prod --token="$VERCEL_TOKEN"

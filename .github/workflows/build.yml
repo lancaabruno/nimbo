@@ -1,5 +1,11 @@
 name: Build and test
-on: [push, pull_request]
+# Uma execução por mudança: pull requests pelo evento do PR, e a main e as tags pelo push.
+# (Antes, cada push num PR rodava duas vezes, disputando os poucos runners macOS.)
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
 permissions:
   contents: read
 jobs:
