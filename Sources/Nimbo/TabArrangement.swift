@@ -77,7 +77,7 @@ struct ResizeCorner: View {
 }
 
 /// Um quarto de arco acompanhando a curva do canto inferior direito.
-private struct CornerArc: Shape {
+struct CornerArc: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
@@ -86,7 +86,7 @@ private struct CornerArc: Shape {
     }
 }
 
-private struct ResizeCursor: ViewModifier {
+struct ResizeCursor: ViewModifier {
     var trailing: Bool
     func body(content: Content) -> some View {
         if #available(macOS 15, *) {

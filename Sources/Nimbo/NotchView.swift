@@ -47,27 +47,17 @@ struct NotchView: View {
     private var shape: NotchShape { NotchShape(style: style, progress: model.revealProgress) }
     private var surfaceOpacity: Double { reduceTransparency ? 1 : model.backgroundOpacity }
     private var compact: Bool { model.geometry.expandedWidth < 520 }
-    private var contentViewportHeight: CGFloat { max(1, model.geometry.bodyHeight - 100) }
-    private var contentMinimumHeight: CGFloat {
-        switch model.tab {
-        case .focus: return compact ? 176 : 208
-        case .weather: return compact ? 184 : 208
-        // Com a faixa anunciada mas sem permissão, a aba ganha o botão de conectar sob os controles.
-        case .music:
-            let connect = model.music.isRunning && !model.music.isAuthorized && model.music.snapshot != nil
-            return (model.music.message == nil ? 184 : 224) + (connect ? 34 : 0)
-        case .overview: return compact ? 220 : 236
-        case .volume: return 176
-        case .agents: return model.agents.preferredHeight
-        case .files: return 190
-        case .notes: return 180
-        }
+    /// Área exata da página. Nada no painel rola: cada página recebe este tamanho e escolhe o
+    /// que mostrar para caber (ver `notchPageSize`).
+    private var pageSize: CGSize {
+        CGSize(width: max(1, model.geometry.expandedWidth - 48), height: max(1, model.geometry.bodyHeight - 100))
     }
 
     @ViewBuilder private var page: some View {
         switch model.tab {
         case .focus: FocusView(timer: model.focus, power: model.power, compact: compact)
         case .weather: WeatherView(weather: model.weather, compact: compact)
+        case .calendar: CalendarView(service: model.calendar, openSettings: { model.openSettings?(.calendar) })
         case .music: MusicView(music: model.music)
         case .overview: OverviewView(model: model, compact: compact)
         case .volume: MixerView(model: model.mixer)
@@ -86,17 +76,16 @@ struct NotchView: View {
             } else if model.isExpanded || model.isAnimating {
                 VStack(spacing: 10) {
                     tabs
-                    ScrollView(.vertical) {
-                        ZStack(alignment: .topLeading) {
-                            page
-                                .frame(width: model.geometry.expandedWidth - 48,
-                                       height: max(contentMinimumHeight, contentViewportHeight))
-                                .id(model.tab)
-                                .transition(model.tabTransition.transition(reduceMotion: reduceMotion))
-                        }
-                        .coordinateSpace(.named(tabPageSpace))
+                    ZStack(alignment: .topLeading) {
+                        page
+                            .frame(width: pageSize.width, height: pageSize.height, alignment: .topLeading)
+                            .id(model.tab)
+                            .transition(model.tabTransition.transition(reduceMotion: reduceMotion))
                     }
-                    .frame(height: contentViewportHeight)
+                    .frame(width: pageSize.width, height: pageSize.height, alignment: .topLeading)
+                    .coordinateSpace(.named(tabPageSpace))
+                    .clipped()
+                    .environment(\.notchPageSize, pageSize)
                     // Espaço para as alças de redimensionar nos cantos.
                     footer.padding(.horizontal, 12)
                 }
@@ -120,6 +109,9 @@ struct NotchView: View {
         .overlay(alignment: .bottom) { resizeCorners }
         .contentShape(shape)
         .environment(\.panelSurfaceOpacity, surfaceOpacity)
+        // Nenhuma barra de rolagem no Nimbo: listas longas (apps no Volume, arquivos, sessões)
+        // ainda rolam pelo trackpad, mas sem barra.
+        .scrollIndicators(.never)
         .opacity(model.visibility)
         .foregroundStyle(.white)
         .font(.system(size: 12, design: .rounded))
@@ -189,7 +181,7 @@ struct NotchView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.setNimbusContentHeight($0) }
         }
-        .scrollIndicators(.automatic)
+        .scrollIndicators(.never)
         .frame(width: width, height: min(model.nimbusContentHeight, model.nimbusMaxContentHeight))
         .padding(.top, padding.top)
         .padding(.bottom, padding.bottom)
@@ -398,14 +390,18 @@ struct NotchView: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 4) {
+        let style = TabBarStyle.choose(titles: model.visibleTabs.map(\.title), width: model.geometry.expandedWidth - 48)
+        return HStack(spacing: 4) {
             ForEach(model.visibleTabs, id: \.self) { tab in
                 Button { model.select(tab) } label: {
                     Group {
-                        if compact { Text(tab.title) }
-                        else { Label(tab.title, systemImage: tab.symbol) }
+                        switch style {
+                        case .labels: Label(tab.title, systemImage: tab.symbol)
+                        case .titles: Text(tab.title).lineLimit(1)
+                        case .icons: Image(systemName: tab.symbol)
+                        }
                     }
-                        .font(.system(size: compact ? 11 : 12, weight: .medium))
+                        .font(.system(size: style == .labels ? 12 : 11, weight: .medium))
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
                         .background {
@@ -418,6 +414,8 @@ struct NotchView: View {
                         .foregroundStyle(model.tab == tab ? .white : Palette.muted)
                 }
                 .buttonStyle(.plain)
+                .help(style == .icons ? tab.title : "")
+                .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
             }
         }
@@ -470,19 +468,46 @@ struct NotchView: View {
     }
 }
 
+/// Como as abas cabem na barra: ícone e título, só o título ou só o ícone. Medido pelo título
+/// mais longo, para todas usarem a mesma forma.
+enum TabBarStyle: Equatable {
+    case labels, titles, icons
+
+    static func choose(titles: [String], width: CGFloat) -> TabBarStyle {
+        guard !titles.isEmpty else { return .labels }
+        let each = (width - 6 - CGFloat(titles.count - 1) * 4) / CGFloat(titles.count)
+        func widest(_ size: CGFloat) -> CGFloat {
+            let font = NSFont.systemFont(ofSize: size, weight: .medium)
+            return titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        }
+        if each >= widest(12) + 12 + 6 + 16 { return .labels }
+        if each >= widest(11) + 10 { return .titles }
+        return .icons
+    }
+}
+
 struct FocusView: View {
     var timer: FocusTimer
     var power: PowerMonitor
     var compact = false
+    @Environment(\.notchPageSize) private var size
+
+    /// Altura que a coluna de duração pede, com e sem o rótulo "Duração".
+    private var sideNeeds: (label: CGFloat, bare: CGFloat) { compact ? (125, 104) : (142, 117) }
 
     var body: some View {
+        // Sem altura para tudo, a linha "Manter o Mac acordado" vira um botão na coluna da direita.
+        let awakeRow = size.height >= 170
+        let cards = size.height - (awakeRow ? 48 : 0)
+        let padding: CGFloat = compact ? 12 : 16
+        let timerSize = min(compact ? 40 : 48, max(28, (cards - padding * 2 - 36) / 1.2))
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: compact ? 8 : 16) {
                         Text(timer.display)
-                            .font(.system(size: compact ? 40 : 48, weight: .light, design: .rounded)).monospacedDigit()
-                            .tracking(-1).foregroundStyle(Palette.accent).fixedSize()
+                            .font(.system(size: timerSize, weight: .light, design: .rounded)).monospacedDigit()
+                            .tracking(-1).foregroundStyle(Palette.accent).lineLimit(1).minimumScaleFactor(0.6)
                             .accessibilityLabel(L10n.t("Tempo restante: \(timer.display)", "Time remaining: \(timer.display)"))
                         Spacer(minLength: 0)
                         Button { timer.toggle() } label: {
@@ -495,15 +520,17 @@ struct FocusView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(timer.isRunning ? L10n.t("Pausar foco", "Pause focus") : L10n.t("Iniciar foco", "Start focus"))
                     }
-                    Text(timer.statusText).font(.system(size: 10)).foregroundStyle(Palette.muted)
+                    Text(timer.statusText).font(.system(size: 10)).foregroundStyle(Palette.muted).lineLimit(1)
                     ProgressView(value: timer.progress).tint(Palette.accent).scaleEffect(x: 1, y: 0.6)
                 }
-                .padding(compact ? 12 : 16)
+                .padding(padding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .panelCard(cornerRadius: 16)
 
                 VStack(alignment: .leading, spacing: compact ? 8 : 11) {
-                    Text(L10n.t("Duração", "Duration")).font(.system(size: 11)).foregroundStyle(Palette.muted)
+                    if cards >= sideNeeds.label {
+                        Text(L10n.t("Duração", "Duration")).font(.system(size: 11)).foregroundStyle(Palette.muted)
+                    }
                     HStack(spacing: 4) {
                         ForEach([15, 25, 50], id: \.self) { minutes in
                             Button { timer.reset(minutes: minutes) } label: {
@@ -522,25 +549,41 @@ struct FocusView: View {
                         Text("\(timer.completedToday)").font(.system(size: 24, weight: .light)).foregroundStyle(Palette.accent)
                         Text(L10n.t("hoje", "today")).font(.system(size: 10)).foregroundStyle(Palette.muted)
                     }
-                    Button { timer.reset() } label: { Label(L10n.t("Reiniciar", "Reset"), systemImage: "arrow.counterclockwise").font(.system(size: 10)) }
-                        .buttonStyle(.plain).foregroundStyle(Palette.muted)
+                    HStack(spacing: 6) {
+                        Button { timer.reset() } label: { Label(L10n.t("Reiniciar", "Reset"), systemImage: "arrow.counterclockwise").font(.system(size: 10)) }
+                            .buttonStyle(.plain).foregroundStyle(Palette.muted)
+                        if !awakeRow {
+                            Spacer(minLength: 0)
+                            Button { power.toggleAwake() } label: {
+                                Image(systemName: power.keepingAwake ? "cup.and.saucer.fill" : "cup.and.saucer")
+                                    .font(.system(size: 11)).foregroundStyle(power.keepingAwake ? Palette.accent : Palette.muted)
+                            }
+                            .buttonStyle(.plain)
+                            .help(power.keepingAwake ? L10n.t("Mac acordado enquanto o Nimbo estiver aberto", "Mac stays awake while Nimbo is open")
+                                                     : L10n.t("Manter o Mac acordado", "Keep the Mac awake"))
+                            .accessibilityLabel(L10n.t("Manter o Mac acordado", "Keep the Mac awake"))
+                            .accessibilityValue(power.keepingAwake ? L10n.t("ligado", "on") : L10n.t("desligado", "off"))
+                        }
+                    }
                 }
                 .padding(compact ? 12 : 14)
                 .frame(width: compact ? 118 : 142, alignment: .leading)
                 .frame(maxHeight: .infinity)
                 .panelCard(cornerRadius: 16)
             }
-            HStack(spacing: 9) {
-                Image(systemName: power.keepingAwake ? "cup.and.saucer.fill" : "cup.and.saucer").foregroundStyle(Palette.accent)
-                Text(power.error ?? (power.keepingAwake ? L10n.t("Mac acordado enquanto o Nimbo estiver aberto", "Mac stays awake while Nimbo is open") : L10n.t("Manter o Mac acordado", "Keep the Mac awake")))
-                    .font(.system(size: 10)).foregroundStyle(Palette.muted).lineLimit(1)
-                Spacer(minLength: 0)
-                Toggle(L10n.t("Manter o Mac acordado", "Keep the Mac awake"), isOn: Binding(get: { power.keepingAwake }, set: { _ in power.toggleAwake() }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(Palette.accent)
+            if awakeRow {
+                HStack(spacing: 9) {
+                    Image(systemName: power.keepingAwake ? "cup.and.saucer.fill" : "cup.and.saucer").foregroundStyle(Palette.accent)
+                    Text(power.error ?? (power.keepingAwake ? L10n.t("Mac acordado enquanto o Nimbo estiver aberto", "Mac stays awake while Nimbo is open") : L10n.t("Manter o Mac acordado", "Keep the Mac awake")))
+                        .font(.system(size: 10)).foregroundStyle(Palette.muted).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Toggle(L10n.t("Manter o Mac acordado", "Keep the Mac awake"), isOn: Binding(get: { power.keepingAwake }, set: { _ in power.toggleAwake() }))
+                        .labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(Palette.accent)
+                }
+                .padding(.horizontal, 12).frame(height: 38)
+                .panelCard(cornerRadius: 11)
+                .help(L10n.t("Evita o repouso automático do sistema. Fechar a tampa ou escolher Repousar continua funcionando.", "Prevents automatic system sleep. Closing the lid or choosing Sleep still works."))
             }
-            .padding(.horizontal, 12).frame(height: 38)
-            .panelCard(cornerRadius: 11)
-            .help(L10n.t("Evita o repouso automático do sistema. Fechar a tampa ou escolher Repousar continua funcionando.", "Prevents automatic system sleep. Closing the lid or choosing Sleep still works."))
         }
     }
 }
@@ -619,13 +662,10 @@ struct NotesView: View {
             ZStack(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(L10n.t("Uma ideia, uma tarefa, algo para lembrar…", "An idea, a task, something to remember…"))
-                        .font(.system(size: 13)).foregroundStyle(Palette.muted).padding(.horizontal, 5).padding(.top, 8)
+                        .font(.system(size: 13)).foregroundStyle(Palette.muted).padding(.horizontal, 5).padding(.top, 1)
                         .allowsHitTesting(false)
                 }
-                TextEditor(text: $text)
-                    .font(.system(size: 13, design: .rounded))
-                    .scrollContentBackground(.hidden)
-                    .accessibilityLabel(L10n.t("Notas rápidas", "Quick notes"))
+                NimboTextEditor(text: $text, fontSize: 13, accessibilityLabel: L10n.t("Notas rápidas", "Quick notes"))
             }
             .padding(10)
             .panelCard(cornerRadius: 12)

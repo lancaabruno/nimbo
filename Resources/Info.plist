@@ -6,7 +6,7 @@
     <key>CFBundleExecutable</key><string>Nimbo</string>
     <key>CFBundleIdentifier</key><string>com.lancaabruno.nimbo</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.6.0</string>
+    <key>CFBundleShortVersionString</key><string>0.7.0</string>
     <key>CFBundleVersion</key><string>5</string>
     <key>CFBundleIconFile</key><string>Nimbo</string>
     <key>LSMinimumSystemVersion</key><string>14.2</string>
@@ -14,6 +14,8 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>O Nimbo mostra a faixa atual e controla a reprodução no Apple Music ou Spotify quando você conectar o player.</string>
     <key>NSAudioCaptureUsageDescription</key><string>O Nimbo captura o áudio de cada aplicativo apenas para ajustar o volume individualmente. Nada é gravado nem sai do Mac.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>O Nimbo mostra seus próximos eventos na aba Calendário e no Resumo. Ele só lê a agenda, e nada sai do Mac.</string>
+    <key>NSCalendarsUsageDescription</key><string>O Nimbo mostra seus próximos eventos na aba Calendário e no Resumo. Ele só lê a agenda, e nada sai do Mac.</string>
     <key>NSBluetoothAlwaysUsageDescription</key><string>O Nimbo mostra na notch quando um dispositivo Bluetooth conecta ou desconecta.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
