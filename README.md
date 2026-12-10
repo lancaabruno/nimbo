@@ -2,7 +2,7 @@
 
 Uma notch mais tranquila para o Mac. Um app nativo, pequeno e local, inspirado na interação de painéis junto à câmera do MacBook.
 
-**Versão 0.3.0 · macOS 14.2 ou superior · SwiftUI + AppKit · sem bibliotecas externas**
+**[Baixar em nimbo-notch.app](https://nimbo-notch.app) · macOS 14.2 ou superior, Apple Silicon · SwiftUI + AppKit · sem bibliotecas externas**
 
 ## O que já funciona
 
@@ -49,7 +49,7 @@ O script compila, assina com o "Nimbo Signing" (ad hoc, com aviso, se ele faltar
 
 ### Atualizações
 
-Ajustes → Atualizações (ou Procurar atualizações… na barra de menus) consulta a última release do GitHub, mostra as novidades e, com um clique, baixa o `Nimbo.zip`, confere identificador, versão e assinatura, troca o app no lugar e reabre. Procura sozinho ao abrir e a cada 6 horas (dá para desligar); nunca instala sem você pedir. Como o repositório é privado, usa a sessão do GitHub CLI (`gh auth login`); se ele ficar público, funciona sem login.
+Ajustes → Atualizações (ou Procurar atualizações… na barra de menus) consulta a última release do GitHub, mostra as novidades e, com um clique, baixa o `Nimbo.zip`, confere identificador, versão e assinatura, troca o app no lugar e reabre. Procura sozinho ao abrir e a cada 6 horas (dá para desligar); nunca instala sem você pedir. O repositório é público, então não precisa de login; se o GitHub CLI estiver conectado (`gh auth login`), usa a sessão dele.
 
 Para publicar uma versão, na `main` atualizada e sem alterações:
 
@@ -60,6 +60,18 @@ Para publicar uma versão, na `main` atualizada e sem alterações:
 Ele roda os testes, compila com essa versão, cria e envia a tag `v0.4.0` e publica a release com o ZIP. A versão do app vem da última tag `vX.Y.Z` (o `Info.plist` só vale antes da primeira) e o número de build, da contagem de commits.
 
 Observação: as releases exigem o certificado "Nimbo Signing" (o `release.sh` não aceita ad hoc). Com a assinatura estável, o macOS mantém as permissões (Acessibilidade, Gravação de Áudio do Sistema, Automação) entre builds e atualizações; quem vem de uma versão assinada ad hoc dá as permissões de novo uma única vez. Guarde um `.p12` do certificado: com outro certificado, todos perdem as permissões de novo.
+
+### Site
+
+A página de download fica em `site/` (HTML estático, sem build) e é publicada pela Vercel em [nimbo-notch.app](https://nimbo-notch.app). O botão aponta para o `Nimbo.zip` da última release, e a versão, o tamanho e as novidades vêm da API do GitHub quando a página abre: uma release nova não pede deploy.
+
+Pushes na `main` não publicam o site (`site/vercel.json`). Ele vai ao ar toda segunda-feira às 12h UTC e quando alguém pede:
+
+```bash
+gh workflow run deploy-site.yml
+```
+
+O workflow precisa dos segredos `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` no repositório. Pull requests que mexem no site ganham uma prévia da Vercel.
 
 Desenvolvimento e testes:
 
@@ -80,7 +92,8 @@ swift test
 | `Tests/NimboMixerTests` | Mixer com dependências falsas, processamento do áudio, permissão e textos |
 | `Resources` | Identidade e metadados do app |
 | `scripts` | Compilação do bundle e ícone desenhado em AppKit |
-| `.github/workflows` | Testes, build e artefato de instalação no GitHub Actions |
+| `site` | Página de download (nimbo-notch.app) |
+| `.github/workflows` | Testes, build e artefato de instalação; deploy semanal do site |
 
 `AppModel` possui os serviços e o estado do painel. `PanelController` cuida apenas da janela e das telas. As views recebem as dependências explicitamente. O timer só agenda atualizações enquanto roda; a bateria usa notificações do sistema.
 

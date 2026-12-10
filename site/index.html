@@ -7,9 +7,19 @@
 <meta name="description" content="Nimbo transforma a notch do Mac num painel vivo: música, foco, clima, calendário e seus agentes de IA a um gesto do topo da tela. Nativo, leve e local.">
 <meta name="theme-color" content="#050506">
 <meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://nimbo-notch.app/">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://nimbo-notch.app/">
+<meta property="og:site_name" content="Nimbo">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="Nimbo · Uma notch mais tranquila para o Mac">
 <meta property="og:description" content="Música, foco, clima, calendário e seus agentes de IA a um gesto do topo da tela.">
+<meta property="og:image" content="https://nimbo-notch.app/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Nimbo: uma notch mais tranquila para o Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <script>
@@ -128,6 +138,8 @@
   }
   .started a { color: var(--mint); font-weight: 600; }
   [hidden] { display: none !important; }
+  /* Até a API do GitHub responder, a linha da versão guarda o lugar sem aparecer. */
+  .meta[data-pending] { visibility: hidden; }
 
   /* Prévia: o topo de uma tela em escala. --u vale 1 pt de um desenho com 880 pt de largura. */
   .demo { margin-top: 56px; }
@@ -441,8 +453,8 @@
         <svg aria-hidden="true"><use href="#i-download"/></svg>
         <span lang="pt">Baixar para Mac</span><span lang="en">Download for Mac</span>
       </a>
-      <p class="meta">
-        <span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version">0.7.0</span><span class="dot">·</span><span class="js-size">2,5 MB</span><span class="js-date-wrap" hidden><span class="dot">·</span><span class="js-date"></span></span>
+      <p class="meta js-meta" data-pending>
+        <span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version"></span><span class="dot">·</span><span class="js-size"></span><span class="js-date-wrap" hidden><span class="dot">·</span><span class="js-date"></span></span>
       </p>
       <p class="req">
         <span lang="pt">macOS 14.2 ou mais novo · Mac com Apple Silicon (M1 ou mais novo)</span>
@@ -692,14 +704,14 @@
         <svg aria-hidden="true"><use href="#i-download"/></svg>
         <span lang="pt">Baixar para Mac</span><span lang="en">Download for Mac</span>
       </a>
-      <p class="meta"><span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version">0.7.0</span><span class="dot">·</span><span class="js-size">2,5 MB</span></p>
+      <p class="meta js-meta" data-pending><span lang="pt">Versão</span><span lang="en">Version</span> <span class="js-version"></span><span class="dot">·</span><span class="js-size"></span></p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>Nimbo <span class="js-version">0.7.0</span></span>
+    <span>Nimbo<span class="js-foot-version" hidden> <span class="js-version"></span></span></span>
     <a href="https://github.com/lancaabruno/nimbo"><span lang="pt">Código-fonte</span><span lang="en">Source code</span> ↗</a>
   </div>
 </footer>
@@ -726,8 +738,8 @@
     }
   };
 
-  // Versão publicada: valores fixos no HTML até a API do GitHub responder.
-  var release = { version: "0.7.0", size: 2475765, date: null, notes: [] };
+  // Última release, lida da API do GitHub. Sem ela, a página não mostra versão (o botão continua valendo).
+  var release = null;
 
   function lang() { return root.dataset.lang === "en" ? "en" : "pt"; }
 
@@ -751,10 +763,13 @@
   });
 
   function renderRelease() {
+    if (!release) return;
     var locale = TEXT[lang()].locale;
     var mb = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(release.size / 1e6) + " MB";
     document.querySelectorAll(".js-version").forEach(function (el) { el.textContent = release.version; });
     document.querySelectorAll(".js-size").forEach(function (el) { el.textContent = mb; });
+    document.querySelectorAll(".js-meta").forEach(function (el) { el.removeAttribute("data-pending"); });
+    document.querySelectorAll(".js-foot-version").forEach(function (el) { el.hidden = false; });
     if (release.date) {
       var when = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(release.date);
       document.querySelectorAll(".js-date").forEach(function (el) { el.textContent = when; });
@@ -782,13 +797,16 @@
       .then(function (d) {
         if (!d || !d.tag_name) return;
         var asset = (d.assets || []).filter(function (a) { return a.name === "Nimbo.zip"; })[0];
-        release.version = String(d.tag_name).replace(/^v/, "");
-        if (asset && asset.size) release.size = asset.size;
-        if (d.published_at) release.date = new Date(d.published_at);
-        release.notes = parseNotes(d.body || "");
+        if (!asset || !asset.size) return;
+        release = {
+          version: String(d.tag_name).replace(/^v/, ""),
+          size: asset.size,
+          date: d.published_at ? new Date(d.published_at) : null,
+          notes: parseNotes(d.body || "")
+        };
         // Link direto do arquivo desta versão, só se for mesmo uma release deste repositório.
         var prefix = "https://github.com/" + REPO + "/releases/download/";
-        if (asset && typeof asset.browser_download_url === "string" && asset.browser_download_url.indexOf(prefix) === 0) {
+        if (typeof asset.browser_download_url === "string" && asset.browser_download_url.indexOf(prefix) === 0) {
           document.querySelectorAll(".js-download").forEach(function (a) { a.href = asset.browser_download_url; });
         }
         renderRelease();
