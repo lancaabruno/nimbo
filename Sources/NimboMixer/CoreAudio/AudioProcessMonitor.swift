@@ -56,6 +56,13 @@ final class AudioProcessMonitor {
     private var listenerBlock: AudioObjectPropertyListenerBlock?
     private var timer: DispatchSourceTimer?
     private let ownPID = ProcessInfo.processInfo.processIdentifier
+    /// Processos com listener de "tocando" e "microfone aberto". Assim um app ajustado que
+    /// volta a tocar é notado na hora, sem polling (o tap dele pode estar suspenso).
+    private var watched: Set<AudioObjectID> = []
+    private static let activityAddresses = [
+        AudioObjectPropertyAddress(kAudioProcessPropertyIsRunningOutput),
+        AudioObjectPropertyAddress(kAudioProcessPropertyIsRunningInput),
+    ]
 
     func start() {
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.refresh() }
@@ -91,6 +98,7 @@ final class AudioProcessMonitor {
         if let block = listenerBlock {
             var address = AudioObjectPropertyAddress(kAudioHardwarePropertyProcessObjectList)
             AudioObjectRemovePropertyListenerBlock(.system, &address, queue, block)
+            queue.sync { watch([], block: block) }
         }
         listenerBlock = nil
     }
@@ -103,6 +111,7 @@ final class AudioProcessMonitor {
 
     private func refresh() {
         let processes = Self.currentProcesses()
+        if let listenerBlock { watch(Set(processes.map(\.objectID)), block: listenerBlock) }
         var alive: [String: ProcessOwner.Owner?] = [:]
         let apps = Self.group(processes, ownPID: ownPID) { process in
             let key = "\(process.pid)|\(process.bundleID)"
@@ -114,6 +123,21 @@ final class AudioProcessMonitor {
         guard apps != lastApps else { return }
         lastApps = apps
         DispatchQueue.main.async { [weak self] in self?.onChange?(apps) }
+    }
+
+    /// Põe listeners nos processos novos e tira dos que sumiram (roda na `queue`).
+    private func watch(_ ids: Set<AudioObjectID>, block: @escaping AudioObjectPropertyListenerBlock) {
+        for id in watched.subtracting(ids) {
+            for var address in Self.activityAddresses {
+                AudioObjectRemovePropertyListenerBlock(id, &address, queue, block)
+            }
+        }
+        for id in ids.subtracting(watched) {
+            for var address in Self.activityAddresses {
+                AudioObjectAddPropertyListenerBlock(id, &address, queue, block)
+            }
+        }
+        watched = ids
     }
 
     static func currentProcesses() -> [AudioProcess] {
