@@ -13,6 +13,10 @@ final class FullscreenMonitor {
     private var systemFullscreen = false
     private var lastValue: Bool?
     private var isActive = true
+    /// "É um app normal?" por pid. Perguntar custa uma ida ao servidor de janelas por janela,
+    /// e o timer de segurança faz isso a cada 2 s; a resposta só muda quando um app abre,
+    /// fecha ou é ativado (as notificações abaixo limpam o cache).
+    private var regularApps: [pid_t: Bool] = [:]
 
     init(screenProvider: @escaping () -> NSScreen?, changed: @escaping (Bool) -> Void) {
         self.screenProvider = screenProvider
@@ -21,9 +25,15 @@ final class FullscreenMonitor {
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
             tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshAndSettle() }
+                MainActor.assumeIsolated {
+                    self?.regularApps.removeAll()
+                    self?.refreshAndSettle()
+                }
             })
         }
+        tokens.append(center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.regularApps.removeAll() }
+        })
         presentationObservation = NSApp.observe(\.currentSystemPresentationOptions, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in self?.refreshAndSettle() }
         }
@@ -61,7 +71,7 @@ final class FullscreenMonitor {
                   let bounds = item[kCGWindowBounds as String] as? [String: Any],
                   let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   frame.intersection(display).width > 1, frame.intersection(display).height > 1,
-                  NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular else { return nil }
+                  isRegularApp(pid) else { return nil }
             return (pid, frame)
         }
         // Evaluate the frontmost app on this display, including its underlying
@@ -73,6 +83,13 @@ final class FullscreenMonitor {
                                                              systemFullscreen: systemFullscreen)
         }
         if lastValue != fullscreen { lastValue = fullscreen; changed(fullscreen) }
+    }
+
+    private func isRegularApp(_ pid: pid_t) -> Bool {
+        if let cached = regularApps[pid] { return cached }
+        let regular = NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular
+        regularApps[pid] = regular
+        return regular
     }
 
     func resume() {
@@ -90,6 +107,7 @@ final class FullscreenMonitor {
 
     func suspend() {
         isActive = false
+        regularApps.removeAll()
         timer?.invalidate()
         timer = nil
         settleTask?.cancel()

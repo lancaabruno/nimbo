@@ -4,11 +4,12 @@ import Testing
 
 @Suite("Temas")
 struct ThemeTests {
+    /// Suíte num caminho temporário: um nome comum deixaria um .plist vazio em
+    /// ~/Library/Preferences a cada teste. A pasta fica no diretório temporário do sistema.
     private func freshDefaults() -> UserDefaults {
-        let name = "ThemeTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ThemeTests-\(UUID().uuidString)").appendingPathComponent("defaults").path
+        return UserDefaults(suiteName: path)!
     }
 
     @Test("Começa com menta e o Nimbo")

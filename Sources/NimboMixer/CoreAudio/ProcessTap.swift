@@ -27,6 +27,11 @@ final class ProcessTap {
     private let tapUUID = UUID()
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
+    /// Muda para `.muted` enquanto suspenso: sem o IOProc lendo, `.mutedWhenTapped` deixaria o
+    /// app tocar direto em 100% quando voltasse a tocar, até o tap retomar.
+    private var muteBehavior: CATapMuteBehavior = .mutedWhenTapped
+    /// IOProc parado: o app está em silêncio e o dispositivo de saída pode descansar.
+    private(set) var isSuspended = false
 
     init(processObjectIDs: [AudioObjectID], outputDeviceID: AudioDeviceID, gain: Float) throws {
         self.processObjectIDs = processObjectIDs
@@ -113,7 +118,7 @@ final class ProcessTap {
     private func makeDescription(_ ids: [AudioObjectID]) -> CATapDescription {
         let description = CATapDescription(stereoMixdownOfProcesses: ids)
         description.uuid = tapUUID
-        description.muteBehavior = .mutedWhenTapped
+        description.muteBehavior = muteBehavior
         description.isPrivate = true
         description.name = "Nimbo Mixer Tap"
         return description
@@ -133,6 +138,40 @@ final class ProcessTap {
         }
         try check(status, "Atualizar processos do tap")
         processObjectIDs = ids
+    }
+
+    /// Para o IOProc enquanto o app não toca. Um aggregate rodando mantém o hardware de áudio
+    /// e um thread de tempo real acordados o tempo todo, mesmo copiando silêncio.
+    /// Antes de parar, silencia o app de vez (`.muted`): se ele voltar a tocar antes de
+    /// `setSuspended(false)`, sai silêncio por alguns milissegundos, nunca o volume cheio.
+    /// Sem conseguir trocar o modo de mudo, continua rodando como antes.
+    func setSuspended(_ suspended: Bool) {
+        guard suspended != isSuspended, aggregateID != kAudioObjectUnknown, let procID = ioProcID else { return }
+        if suspended {
+            guard setMuteBehavior(.muted) else { return }
+            AudioDeviceStop(aggregateID, procID)
+            gainBox.peakL = 0
+            gainBox.peakR = 0
+            isSuspended = true
+        } else {
+            AudioDeviceStart(aggregateID, procID)
+            // Volta ao modo normal mesmo se a retomada falhar: sem o IOProc lendo, o app
+            // toca no volume original, o que é melhor do que ficar mudo.
+            _ = setMuteBehavior(.mutedWhenTapped)
+            isSuspended = false
+        }
+    }
+
+    private func setMuteBehavior(_ behavior: CATapMuteBehavior) -> Bool {
+        let previous = muteBehavior
+        muteBehavior = behavior
+        do {
+            try updateProcesses(processObjectIDs)
+            return true
+        } catch {
+            muteBehavior = previous
+            return false
+        }
     }
 
     func stop() {

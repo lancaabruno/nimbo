@@ -70,6 +70,9 @@ public final class MixerModel: ObservableObject {
     static let showIdleKey = "mixer.showIdleApps"
     /// Tempo em 100% antes de desfazer o tap (evita recriar enquanto o slider passa pelo 100%).
     static let releaseDelay: TimeInterval = 0.6
+    /// Silêncio antes de suspender o tap de um app ajustado (pausa curta, troca de faixa).
+    static let suspendDelay: TimeInterval = 5
+    private var pendingSuspend: [String: DispatchWorkItem] = [:]
     private var meterTimer: Timer?
     var isMeterRunning: Bool { meterTimer != nil }
     private var pendingRelease: [String: DispatchWorkItem] = [:]
@@ -406,8 +409,44 @@ public final class MixerModel: ObservableObject {
         }
     }
 
-    /// Cria, atualiza ou recria o tap de um app conforme a configuração dele.
+    /// Cria, atualiza ou recria o tap de um app conforme a configuração dele e o deixa rodando
+    /// só enquanto o app toca.
     private func applyTap(for app: AudioApp) {
+        configureTap(for: app)
+        syncActivity(of: app)
+    }
+
+    /// Tap de app em silêncio fica suspenso: o app continua mudo (nada em 100%), mas o
+    /// dispositivo de saída e o thread de tempo real descansam. Ao voltar a tocar, retoma na hora.
+    private func syncActivity(of app: AudioApp) {
+        guard let tap = taps[app.id] else {
+            pendingSuspend[app.id]?.cancel()
+            pendingSuspend[app.id] = nil
+            return
+        }
+        if app.isPlaying {
+            pendingSuspend[app.id]?.cancel()
+            pendingSuspend[app.id] = nil
+            tap.setSuspended(false)
+            return
+        }
+        guard !tap.isSuspended, pendingSuspend[app.id] == nil else { return }
+        let id = app.id
+        let work = DispatchWorkItem { [weak self, weak tap] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pendingSuspend[id] = nil
+                guard let tap, self.taps[id] === tap,
+                      self.latestApps.first(where: { $0.id == id })?.isPlaying != true else { return }
+                tap.setSuspended(true)
+                self.levels[id] = nil
+            }
+        }
+        pendingSuspend[id] = work
+        env.scheduler.schedule(after: Self.suspendDelay, work)
+    }
+
+    private func configureTap(for app: AudioApp) {
         let s = setting(for: app)
         let outputID = outputMonitor.deviceID
 
@@ -533,7 +572,7 @@ public final class MixerModel: ObservableObject {
     }
 
     func updateLevels() {
-        let newLevels = taps.mapValues { tap in
+        let newLevels = taps.filter { !$0.value.isSuspended }.mapValues { tap in
             let p = tap.outputPeaks
             return AudioLevel(left: p.left, right: p.right)
         }

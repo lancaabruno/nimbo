@@ -24,6 +24,13 @@ final class FakeTap: AudioTapping {
 
     func stop() { stopCount += 1 }
 
+    private(set) var isSuspended = false
+    private(set) var suspendCount = 0
+    func setSuspended(_ suspended: Bool) {
+        if suspended && !isSuspended { suspendCount += 1 }
+        isSuspended = suspended
+    }
+
     func updateProcesses(_ ids: [AudioObjectID]) throws {
         updates.append(ids)
         if updateFails { throw FakeError() }
@@ -164,11 +171,17 @@ final class Harness {
     let taps = FakeTapFactory()
     let scheduler = FakeScheduler()
     let permission = FakePermission()
-    let suiteName = "NimboMixerTests.\(UUID().uuidString)"
+    /// Pasta temporária própria: um nome de suíte comum deixaria um .plist vazio em
+    /// ~/Library/Preferences a cada teste, mesmo com `removePersistentDomain`. Com um caminho
+    /// absoluto o cfprefsd grava ali, e o `deinit` apaga a pasta.
+    let folder: URL
+    let suiteName: String
     let defaults: UserDefaults
     private(set) var model: MixerModel!
 
     init(savedSettings: [String: AppSetting]? = nil, rawSettings: Data? = nil, configure: (Harness) -> Void = { _ in }) {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("NimboMixerTests-\(UUID().uuidString)")
+        suiteName = folder.appendingPathComponent("defaults").path
         defaults = UserDefaults(suiteName: suiteName)!
         if let savedSettings {
             defaults.set(try! JSONEncoder().encode(savedSettings), forKey: MixerModel.defaultsKey)
@@ -186,7 +199,10 @@ final class Harness {
         ))
     }
 
-    deinit { UserDefaults().removePersistentDomain(forName: suiteName) }
+    deinit {
+        UserDefaults().removePersistentDomain(forName: suiteName)
+        try? FileManager.default.removeItem(at: folder)
+    }
 
     /// Configurações gravadas no UserDefaults (o que sobrevive a reiniciar o app).
     var persisted: [String: AppSetting] {

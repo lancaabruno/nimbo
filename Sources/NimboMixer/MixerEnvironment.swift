@@ -12,6 +12,9 @@ protocol AudioTapping: AnyObject {
     var outputPeaks: (left: Float, right: Float) { get }
     /// Troca os processos interceptados sem recriar o tap. Lança se não for possível.
     func updateProcesses(_ ids: [AudioObjectID]) throws
+    /// IOProc parado enquanto o app não toca (o app fica mudo, não em 100%).
+    var isSuspended: Bool { get }
+    func setSuspended(_ suspended: Bool)
     func stop()
 }
 
@@ -35,7 +38,8 @@ protocol AudioAppSource: AnyObject {
     var onChange: (([AudioApp]) -> Void)? { get set }
     func start()
     /// Intervalo da checagem de "está tocando / usando o microfone"; `nil` desliga
-    /// (mudanças na lista de processos continuam chegando pelo listener do Core Audio).
+    /// (mudanças na lista de processos e no "tocando / microfone" de cada processo continuam
+    /// chegando pelos listeners do Core Audio).
     func setPollInterval(_ seconds: TimeInterval?)
 }
 

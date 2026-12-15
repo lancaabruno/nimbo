@@ -609,9 +609,12 @@ enum MascotFrames {
     private static var cache: [Key: Loop] = [:]
 
     /// Quadros por segundo de cada humor: o suficiente para o movimento ler bem a 22 pt.
-    static func framesPerSecond(_ mood: MascotMood) -> Double {
+    /// O Echo aguardando é o único que não fica parado (as ondas seguem): é o estado em que a
+    /// notch passa o dia, então vai devagar. Cada quadro novo faz o WindowServer recompor a tela.
+    static func framesPerSecond(_ mood: MascotMood, pet: MascotCharacter) -> Double {
         switch mood {
         case .sleeping: 4
+        case .idle where pet == .echo: 4
         default: 12
         }
     }
@@ -645,7 +648,7 @@ enum MascotFrames {
             // Aguardando, a respiração some a 22 pt: só a piscada troca o quadro.
             times = [0, 4.1]
         } else {
-            let fps = framesPerSecond(mood)
+            let fps = framesPerSecond(mood, pet: style.pet)
             times = (0..<max(1, Int((duration * fps).rounded()))).map { Double($0) / fps }
         }
         let frames = times.compactMap { image(style, mood: mood, t: $0, poked: false, size: size, scale: scale) }

@@ -718,3 +718,61 @@ struct PollingTests {
         #expect(h.source.pollInterval == nil)
     }
 }
+
+@MainActor
+@Suite("MixerModel: tap suspenso enquanto o app não toca")
+struct TapSuspensionTests {
+    let music = app("com.apple.Music", "Música", playing: true)
+    var paused: AudioApp { app("com.apple.Music", "Música", playing: false, ids: music.processObjectIDs) }
+
+    @Test("App ajustado que para de tocar tem o tap suspenso depois do atraso, não desfeito")
+    func suspendsAfterSilence() throws {
+        let h = Harness(savedSettings: [music.id: AppSetting(volume: 0.45)])
+        h.source.send([music])
+        let tap = try #require(h.tap(music.id))
+        #expect(!tap.isSuspended)
+
+        h.source.send([paused])
+        #expect(!tap.isSuspended)
+        #expect(h.scheduler.scheduled.last?.delay == MixerModel.suspendDelay)
+        h.scheduler.runAll()
+        #expect(tap.isSuspended)
+        #expect(!tap.isStopped)
+        #expect(h.model.taps[music.id] === tap)
+    }
+
+    @Test("Ao voltar a tocar, o mesmo tap retoma na hora")
+    func resumesOnPlay() throws {
+        let h = Harness(savedSettings: [music.id: AppSetting(volume: 0.45)])
+        h.source.send([paused])
+        h.scheduler.runAll()
+        let tap = try #require(h.tap(music.id))
+        #expect(tap.isSuspended)
+
+        h.source.send([music])
+        #expect(!tap.isSuspended)
+        #expect(h.taps.created.count == 1)
+    }
+
+    @Test("Pausa curta: voltar a tocar antes do atraso cancela a suspensão")
+    func shortPauseKeepsRunning() throws {
+        let h = Harness(savedSettings: [music.id: AppSetting(volume: 0.45)])
+        h.source.send([music])
+        let tap = try #require(h.tap(music.id))
+        h.source.send([paused])
+        h.source.send([music])
+        h.scheduler.runAll()
+        #expect(!tap.isSuspended)
+        #expect(tap.suspendCount == 0)
+    }
+
+    @Test("Tap suspenso não aparece no medidor")
+    func suspendedHasNoLevel() throws {
+        let h = Harness(savedSettings: [music.id: AppSetting(volume: 0.45)])
+        h.source.send([paused])
+        h.scheduler.runAll()
+        try #require(h.tap(music.id)).outputPeaks = (0.5, 0.5)
+        h.model.updateLevels()
+        #expect(h.model.levels[music.id] == nil)
+    }
+}
