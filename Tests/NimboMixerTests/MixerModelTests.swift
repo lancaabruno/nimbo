@@ -776,3 +776,110 @@ struct TapSuspensionTests {
         #expect(h.model.levels[music.id] == nil)
     }
 }
+
+@MainActor
+@Suite("MixerModel: menos recriações de dispositivo")
+struct TapChurnTests {
+    let saved = ["dev.electron": AppSetting(volume: 1, muted: true)]
+    let call = app("com.apple.FaceTime", playing: true, mic: true)
+    func electron(playing: Bool = false, _ ids: [AudioObjectID] = [10]) -> AudioApp {
+        app("dev.electron", playing: playing, ids: ids)
+    }
+
+    @Test("App ajustado que abre em silêncio ganha um tap já parado, e ele liga ao tocar")
+    func silentAppStartsSuspended() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([electron()])
+        let tap = try #require(h.tap("dev.electron"))
+        #expect(tap.startedSuspended)
+        h.source.send([electron(playing: true)])
+        #expect(!tap.isSuspended)
+        #expect(h.taps.created.count == 1)
+    }
+
+    @Test("App que já abre tocando ganha um tap ligado")
+    func playingAppStartsRunning() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([electron(playing: true)])
+        #expect(try #require(h.tap("dev.electron")).startedSuspended == false)
+    }
+
+    @Test("Em chamada, fechar e reabrir o app reaproveita o tap com os processos novos")
+    func reopenDuringCallReusesTap() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([call, electron(playing: true)])
+        let tap = try #require(h.tap("dev.electron"))
+        for id in AudioObjectID(11)...13 {
+            h.source.send([call])
+            #expect(tap.isSuspended && !tap.isStopped)
+            h.source.send([call, electron(playing: true, [id])])
+            #expect(!tap.isSuspended)
+            #expect(tap.processObjectIDs == [id])
+        }
+        #expect(h.taps.created.count == 1)
+    }
+
+    @Test("Quando a chamada termina, o tap do app fechado é desfeito")
+    func callEndReleasesClosedApp() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([call, electron()])
+        let tap = try #require(h.tap("dev.electron"))
+        h.source.send([call])
+        #expect(!tap.isStopped)
+        h.source.send([])
+        #expect(tap.isStopped)
+        #expect(h.model.taps.isEmpty)
+    }
+
+    @Test("Sem chamada, fechar o app desfaz o tap na hora")
+    func closeWithoutCall() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([electron()])
+        let tap = try #require(h.tap("dev.electron"))
+        h.source.send([])
+        #expect(tap.isStopped)
+    }
+
+    @Test("Em chamada, esquecer os apps fechados desfaz o tap guardado")
+    func forgetReleasesKeptTap() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([call, electron()])
+        let tap = try #require(h.tap("dev.electron"))
+        h.source.send([call])
+        h.model.forgetClosedApps()
+        #expect(tap.isStopped)
+    }
+
+    @Test("Troca de saída em chamada: app em silêncio só é recriado quando toca")
+    func outputChangeWaitsForPlayback() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([call, electron()])
+        let old = try #require(h.tap("dev.electron"))
+        h.output.switchTo(77, name: "Headset")
+        #expect(h.taps.created.count == 1)
+        #expect(old.isSuspended && !old.isStopped)
+
+        h.source.send([call, electron(playing: true)])
+        #expect(old.isStopped)
+        #expect(h.tap("dev.electron")?.outputDeviceID == 77)
+        #expect(h.tap("dev.electron")?.isSuspended == false)
+    }
+
+    @Test("Troca de saída em chamada: o tap adiado é recriado quando ela termina")
+    func outputChangeAppliedAfterCall() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([call, electron()])
+        h.output.switchTo(77, name: "Headset")
+        h.source.send([electron()])
+        #expect(h.tap("dev.electron")?.outputDeviceID == 77)
+        #expect(h.taps.created.count == 2)
+    }
+
+    @Test("Troca de saída em chamada: app tocando muda de saída na hora")
+    func outputChangePlayingDuringCall() throws {
+        let h = Harness(savedSettings: saved)
+        h.source.send([call, electron(playing: true)])
+        h.output.switchTo(77, name: "Headset")
+        #expect(h.tap("dev.electron")?.outputDeviceID == 77)
+    }
+}
