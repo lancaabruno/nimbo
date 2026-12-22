@@ -33,11 +33,14 @@ final class ProcessTap {
     /// IOProc parado: o app está em silêncio e o dispositivo de saída pode descansar.
     private(set) var isSuspended = false
 
-    init(processObjectIDs: [AudioObjectID], outputDeviceID: AudioDeviceID, gain: Float) throws {
+    /// `suspended`: nasce como depois de `setSuspended(true)`, sem ligar o dispositivo de saída.
+    init(processObjectIDs: [AudioObjectID], outputDeviceID: AudioDeviceID, gain: Float, suspended: Bool = false) throws {
         self.processObjectIDs = processObjectIDs
         self.outputDeviceID = outputDeviceID
         gainBox.target = gain
         gainBox.current = gain
+        isSuspended = suspended
+        muteBehavior = suspended ? .muted : .mutedWhenTapped
         do {
             try start()
         } catch {
@@ -112,7 +115,7 @@ final class ProcessTap {
             Self.disableInputStreams(before: firstTapBuffer, total: inputStreams.count, device: aggregate, procID: procID)
         }
 
-        try check(AudioDeviceStart(aggregate, procID), "AudioDeviceStart")
+        if !isSuspended { try check(AudioDeviceStart(aggregate, procID), "AudioDeviceStart") }
     }
 
     private func makeDescription(_ ids: [AudioObjectID]) -> CATapDescription {

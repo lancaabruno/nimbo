@@ -51,7 +51,10 @@ protocol DelayedScheduler {
 struct MixerEnvironment {
     var output: OutputDeviceControlling
     var appSource: AudioAppSource
-    var makeTap: (_ processObjectIDs: [AudioObjectID], _ outputDeviceID: AudioDeviceID, _ gain: Float) throws -> AudioTapping
+    /// `suspended`: o tap nasce parado (app em silêncio), sem ligar o dispositivo de saída.
+    var makeTap: (
+        _ processObjectIDs: [AudioObjectID], _ outputDeviceID: AudioDeviceID, _ gain: Float, _ suspended: Bool
+    ) throws -> AudioTapping
     var scheduler: DelayedScheduler
     var defaults: UserDefaults
     var permission: AudioCapturePermission
@@ -60,7 +63,9 @@ struct MixerEnvironment {
         MixerEnvironment(
             output: OutputDeviceMonitor(),
             appSource: AudioProcessMonitor(),
-            makeTap: { ids, device, gain in try ProcessTap(processObjectIDs: ids, outputDeviceID: device, gain: gain) },
+            makeTap: { ids, device, gain, suspended in
+                try ProcessTap(processObjectIDs: ids, outputDeviceID: device, gain: gain, suspended: suspended)
+            },
             scheduler: MainQueueScheduler(),
             defaults: .standard,
             permission: TCCAudioCapturePermission()

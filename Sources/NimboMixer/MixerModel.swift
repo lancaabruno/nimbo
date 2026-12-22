@@ -192,6 +192,7 @@ public final class MixerModel: ObservableObject {
     func resetAll() {
         settings.removeAll()
         saveSettings()
+        releaseClosedApps()
         for app in latestApps { applyTap(for: app) }
     }
 
@@ -205,6 +206,7 @@ public final class MixerModel: ObservableObject {
         let open = Set(latestApps.map(\.id))
         settings = settings.filter { open.contains($0.key) }
         saveSettings()
+        releaseClosedApps()
     }
 
     /// Troca a saída padrão do sistema. Os taps acompanham pelo aviso de troca do dispositivo.
@@ -323,14 +325,29 @@ public final class MixerModel: ObservableObject {
         rebuildLists(stable: isPanelVisible)
 
         let alive = Set(newApps.map(\.id))
-        for key in taps.keys where !alive.contains(key) {
-            taps[key]?.stop()
-            taps[key] = nil
-        }
+        releaseClosedApps()
         for key in tapErrors.keys where !alive.contains(key) {
             tapErrors[key] = nil
         }
         for app in newApps { applyTap(for: app) }
+    }
+
+    /// Algum app está com o microfone aberto. Criar e destruir dispositivos de áudio mexe na mesma
+    /// saída que a chamada usa, então o que puder esperar espera ela terminar.
+    private var isCallActive: Bool { latestApps.contains(where: \.isUsingMic) }
+
+    /// Desfaz os taps de apps que fecharam. Durante uma chamada, o tap de um app ajustado fica
+    /// guardado (parado): se o app reabrir, o mesmo tap recebe os processos novos.
+    private func releaseClosedApps() {
+        let alive = Set(latestApps.map(\.id))
+        for (id, tap) in taps where !alive.contains(id) {
+            if isCallActive, settings[id] != nil {
+                tap.setSuspended(true)
+                levels[id] = nil
+                if tap.isSuspended { continue }
+            }
+            removeTap(of: id)
+        }
     }
 
     private func visibleApps(_ list: [AudioApp]) -> [AudioApp] {
@@ -402,11 +419,20 @@ public final class MixerModel: ObservableObject {
         // Taps ficam presos ao dispositivo antigo: cada um é recriado no novo antes de o antigo
         // ser desfeito, para o app não tocar sem controle (em 100%) durante a troca.
         for app in latestApps { applyTap(for: app) }
-        for (id, tap) in taps where tap.outputDeviceID != outputMonitor.deviceID {
-            tap.stop()
-            taps[id] = nil
-            levels[id] = nil
+        let waiting = Set(latestApps.filter(canWaitForCallToEnd).map(\.id))
+        for (id, tap) in taps where tap.outputDeviceID != outputMonitor.deviceID && !waiting.contains(id) {
+            removeTap(of: id)
         }
+    }
+
+    /// App ajustado em silêncio durante uma chamada: o tap parado da saída antiga já o mantém mudo,
+    /// então a troca de saída espera ele tocar ou a chamada terminar.
+    private func canWaitForCallToEnd(_ app: AudioApp) -> Bool {
+        guard isCallActive, !app.isPlaying, !app.isUsingMic, settings[app.id] != nil,
+              outputMonitor.deviceID != kAudioObjectUnknown, let tap = taps[app.id] else { return false }
+        tap.setSuspended(true)
+        levels[app.id] = nil
+        return tap.isSuspended
     }
 
     /// Cria, atualiza ou recria o tap de um app conforme a configuração dele e o deixa rodando
@@ -463,7 +489,7 @@ public final class MixerModel: ObservableObject {
         }
 
         if let tap = taps[app.id] {
-            if tap.outputDeviceID == outputID {
+            if tap.outputDeviceID == outputID || canWaitForCallToEnd(app) {
                 if tap.processObjectIDs != app.processObjectIDs {
                     do {
                         try tap.updateProcesses(app.processObjectIDs)
@@ -503,7 +529,7 @@ public final class MixerModel: ObservableObject {
         }
 
         do {
-            taps[app.id] = try env.makeTap(app.processObjectIDs, outputID, s.gain)
+            taps[app.id] = try env.makeTap(app.processObjectIDs, outputID, s.gain, !app.isPlaying)
             tapErrors[app.id] = nil
         } catch {
             tapErrors[app.id] = "\(error)"
@@ -518,7 +544,7 @@ public final class MixerModel: ObservableObject {
         let previousGain = old.targetGain
         if sameDevice { old.targetGain = 0 }
         do {
-            let new = try env.makeTap(app.processObjectIDs, outputID, gain)
+            let new = try env.makeTap(app.processObjectIDs, outputID, gain, !app.isPlaying)
             old.stop()
             taps[app.id] = new
             tapErrors[app.id] = nil

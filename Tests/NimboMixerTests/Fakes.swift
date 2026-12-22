@@ -16,14 +16,17 @@ final class FakeTap: AudioTapping {
     var updateFails = false
     private(set) var updates: [[AudioObjectID]] = []
 
-    init(processObjectIDs: [AudioObjectID], outputDeviceID: AudioDeviceID, gain: Float) {
+    init(processObjectIDs: [AudioObjectID], outputDeviceID: AudioDeviceID, gain: Float, suspended: Bool = false) {
         self.processObjectIDs = processObjectIDs
         self.outputDeviceID = outputDeviceID
         self.targetGain = gain
+        isSuspended = suspended
+        startedSuspended = suspended
     }
 
     func stop() { stopCount += 1 }
 
+    let startedSuspended: Bool
     private(set) var isSuspended = false
     private(set) var suspendCount = 0
     func setSuspended(_ suspended: Bool) {
@@ -47,10 +50,10 @@ final class FakeTapFactory {
     /// Roda antes de cada criação (para o teste ver o estado no momento da troca).
     var beforeMake: (() -> Void)?
 
-    func make(_ ids: [AudioObjectID], _ device: AudioDeviceID, _ gain: Float) throws -> AudioTapping {
+    func make(_ ids: [AudioObjectID], _ device: AudioDeviceID, _ gain: Float, _ suspended: Bool) throws -> AudioTapping {
         beforeMake?()
         if shouldFail { throw FakeError() }
-        let tap = FakeTap(processObjectIDs: ids, outputDeviceID: device, gain: gain)
+        let tap = FakeTap(processObjectIDs: ids, outputDeviceID: device, gain: gain, suspended: suspended)
         tap.updateFails = updatesFail
         created.append(tap)
         return tap
@@ -192,7 +195,7 @@ final class Harness {
         model = MixerModel(environment: MixerEnvironment(
             output: output,
             appSource: source,
-            makeTap: { try taps.make($0, $1, $2) },
+            makeTap: { try taps.make($0, $1, $2, $3) },
             scheduler: scheduler,
             defaults: defaults,
             permission: permission
